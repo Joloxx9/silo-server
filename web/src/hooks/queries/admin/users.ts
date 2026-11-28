@@ -36,6 +36,11 @@ import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settin
 import { adminKeys } from "../keys";
 import { settingWriteOptions, toastSettingWriteError } from "../settingWriteOffline";
 import { useAdminUserProfiles } from "./history";
+import {
+  MIRRORED_SETTING_KEYS,
+  withSavedSettingRow,
+  type AdminSettingValueRow,
+} from "./mirroredSettings";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -144,8 +149,6 @@ export function settingValueFromString(key: string, raw: string): unknown {
   }
 }
 
-type AdminSettingValueRow = Awaited<ReturnType<typeof listAdminSettingValues>>["values"][number];
-
 const adminUserSettingValuesKey = (
   authority: Parameters<typeof adminUserScope>[0],
   userId: number,
@@ -179,15 +182,6 @@ function invalidateAdminDeviceCaches(
   queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
   queryClient.invalidateQueries({ queryKey: adminKeys.devices() });
 }
-
-/**
- * Keys the server stores as one mirrored pair. A delete of either half clears
- * both (settingscontract.MirrorKey), so the cache has to drop both too.
- */
-const MIRRORED_SETTING_KEYS: Partial<Record<string, string>> = {
-  [SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO]: SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE,
-  [SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE]: SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO,
-};
 
 /**
  * Takes removed setting rows out of the cached settings list before the
@@ -556,17 +550,9 @@ export function useUpdateAdminUserDeviceSetting() {
       // be slow, skipped (the list isn't on screen) or fail.
       const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
       await queryClient.cancelQueries({ queryKey: settingsKey });
-      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) => {
-        if (!rows) return rows;
-        const target = (row: AdminSettingValueRow) =>
-          row.key === stored.key &&
-          row.scope === stored.scope &&
-          row.profile_id === stored.profile_id &&
-          row.device_id === stored.device_id;
-        return rows.some(target)
-          ? rows.map((row) => (target(row) ? stored : row))
-          : [...rows, stored];
-      });
+      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+        rows ? withSavedSettingRow(rows, stored) : rows,
+      );
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
@@ -650,8 +636,17 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
       deviceId: string;
       keys: readonly string[];
     }) => {
+      // One delete clears both halves of a mirrored pair, so send it once: a
+      // second delete would erase a save made after the first one landed.
+      const sent = new Set<string>();
+      const deletes = keys.filter((key) => {
+        const mirror = MIRRORED_SETTING_KEYS[key];
+        if (sent.has(key) || (mirror !== undefined && sent.has(mirror))) return false;
+        sent.add(key);
+        return true;
+      });
       let completed = 0;
-      for (const key of keys) {
+      for (const key of deletes) {
         try {
           await deleteAdminSettingValue(
             userId,
@@ -665,8 +660,8 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
             // count already says how far the reset got.
             throw new Error(
               t("web.admin.common.users.resetAllStopped", {
-                count: keys.length,
-                count_text: keys.length,
+                count: deletes.length,
+                count_text: deletes.length,
                 completed: completed,
                 reason: readableErrorText(err, ""),
               }).trimEnd(),
