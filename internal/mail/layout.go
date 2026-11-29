@@ -71,7 +71,8 @@ func RenderLayout(opts LayoutOptions) string {
 	footer := ""
 	if opts.FooterHTML != "" {
 		footer = `<tr><td style="padding:18px 6px 0;font:400 12px/1.7 ` + EmailFont +
-			`;color:` + EmailColorMuted + `;">` + opts.FooterHTML + `</td></tr>` + "\n"
+			`;color:` + EmailColorMuted + `;"><div class="gmail-screen"><div class="gmail-diff">` +
+			opts.FooterHTML + `</div></div></td></tr>` + "\n"
 	}
 
 	brand := opts.Brand.withDefaults()
@@ -183,15 +184,19 @@ const emailShell = `<!DOCTYPE html>
     .silo-shell { padding: 24px 12px 36px !important; }
     .silo-card { padding: 24px 20px !important; }
   }
+  /* Gmail's apps recolor dark email; background images survive, and these
+     blends undo its text inversion (the newsletter uses the same fix). */
+  u + .body .gmail-screen { background: #000; mix-blend-mode: screen; }
+  u + .body .gmail-diff { background: #000; mix-blend-mode: difference; }
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:{{canvas}};" bgcolor="{{canvas}}">
-{{preheader}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{canvas}}" style="background-color:{{canvas}};">
+<body class="body" style="margin:0;padding:0;background-color:{{canvas}};" bgcolor="{{canvas}}">
+{{preheader}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{canvas}}" style="background-color:{{canvas}};background-image:linear-gradient({{canvas}},{{canvas}});">
 <tr><td align="center" class="silo-shell" style="padding:36px 16px 48px;">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;">
 <tr><td style="padding:0 6px 20px;">{{logo}}</td></tr>
-<tr><td class="silo-card" bgcolor="{{card}}" style="background-color:{{card}};border:1px solid {{border}};border-radius:12px;padding:28px 32px;">
-{{title}}{{body}}
+<tr><td class="silo-card" bgcolor="{{card}}" style="background-color:{{card}};background-image:linear-gradient({{card}},{{card}});border:1px solid {{border}};border-radius:12px;padding:28px 32px;">
+<div class="gmail-screen"><div class="gmail-diff">{{title}}{{body}}</div></div>
 </td></tr>
 {{footer}}</table>
 </td></tr>
