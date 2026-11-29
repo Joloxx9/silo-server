@@ -178,9 +178,8 @@ var ErrNewsletterTest = errors.New("invalid newsletter test")
 // the recipient's schedule and watermarks stay as they are.
 func (s *System) NewsletterTestSend(ctx context.Context, t NewsletterTest) (NewsletterTestResult, error) {
 	var result NewsletterTestResult
-	if t.Mode != "daily" {
-		t.Mode = "weekly"
-	}
+	// The fork sends only the weekly newsletter, so a test always builds it.
+	t.Mode = "weekly"
 	digest := t.Mode == "weekly"
 	send := t.To != ""
 	if send {

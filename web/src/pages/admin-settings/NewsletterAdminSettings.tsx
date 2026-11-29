@@ -133,7 +133,7 @@ function NewsletterAdminForm() {
     >
       <fieldset disabled={save.isPending || migrate.isPending} className="space-y-4">
         <label className="flex items-center justify-between">
-          {tx("Enable newsletters and new-release alerts")}
+          {tx("Enable the newsletter")}
           <Switch
             checked={config.enabled}
             onCheckedChange={(enabled) => setDraft({ ...config, enabled })}
@@ -167,17 +167,6 @@ function NewsletterAdminForm() {
               <option value="en">English</option>
               <option value="pl">Polski</option>
             </select>
-          </label>
-          <label>
-            {tx("Daily alert summary time")}
-            <Input
-              type="time"
-              value={`${String(schedule.daily_hour).padStart(2, "0")}:${String(schedule.daily_minute).padStart(2, "0")}`}
-              onChange={(e) => {
-                const [daily_hour = 0, daily_minute = 0] = e.target.value.split(":").map(Number);
-                change({ schedule: { ...schedule, daily_hour, daily_minute } });
-              }}
-            />
           </label>
           <label>
             {tx("Weekly newsletter time")}
@@ -237,7 +226,7 @@ function NewsletterAdminForm() {
           </div>
         </details>
         <details>
-          <summary className="cursor-pointer">{tx("Delivery limits and quiet hours")}</summary>
+          <summary className="cursor-pointer">{tx("Delivery limits")}</summary>
           <label className="my-3 flex items-center justify-between">
             {tx("Embed artwork")}
             <Switch
@@ -247,24 +236,10 @@ function NewsletterAdminForm() {
               }
             />
           </label>
-          <label className="my-3 flex items-center justify-between">
-            {tx("Quiet hours for instant alerts")}
-            <Switch
-              checked={config.content.delivery.quiet_enabled}
-              onCheckedChange={(quiet_enabled) =>
-                change({ delivery: { ...config.content.delivery, quiet_enabled } })
-              }
-            />
-          </label>
           <div className="my-4 grid gap-4 sm:grid-cols-2">
             {(
               [
-                ["quiet_start", "Quiet hours start (0–23)", 0, 23],
-                ["quiet_end", "Quiet hours end (0–23)", 0, 23],
                 ["settle_minutes", "Wait for new titles to settle (minutes)", 0, 240],
-                ["instant_gap_minutes", "Minimum interval between alerts (minutes)", 0, 1440],
-                ["instant_daily_cap", "Alerts per day (0 = unlimited)", 0, 500],
-                ["max_age_hours", "Maximum age of new titles (hours)", 1, 1440],
                 ["max_images", "Artwork images per email", 0, 150],
                 ["synopsis_length", "Synopsis length (characters)", 0, 10000],
                 ["burst_threshold", "Compact summaries above this many items (0 = off)", 0, 500],

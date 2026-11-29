@@ -63,7 +63,7 @@ func TestNewsletterPreferenceIsolationAndUnsubscribeDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Newsletter != "weekly" || got.Alerts != "instant" {
+	if got.Newsletter != "weekly" {
 		t.Fatalf("unsubscribe crossed account boundary: %+v", got)
 	}
 	_, err = pool.Exec(ctx, `UPDATE notification_delivery_preferences SET preferences=preferences || '{"newsletter":"daily","alerts":"daily"}'::jsonb WHERE user_id=7;
@@ -91,7 +91,7 @@ func TestNewsletterPreferenceIsolationAndUnsubscribeDB(t *testing.T) {
 		t.Fatalf("removing the address must disable mail and preserve push: %+v %v", got, err)
 	}
 	got, err = system.DeliveryPreferences(ctx, 8, "same")
-	if err != nil || got.Newsletter != "weekly" || got.Alerts != "instant" {
+	if err != nil || got.Newsletter != "weekly" {
 		t.Fatalf("removing address crossed account boundary: %+v %v", got, err)
 	}
 }
@@ -108,7 +108,7 @@ func TestNewsletterBackoffDoesNotStarveOtherProfilesDB(t *testing.T) {
  INSERT INTO notification_email_prefs(user_id,profile_id,custom_email)
  SELECT 7,'p'||n,'reader'||n||'@example.test' FROM generate_series(1,201) n;
  INSERT INTO notification_delivery_preferences(user_id,profile_id,preferences,attempted_at,failures)
- SELECT 7,'p'||n,'{"alerts":"instant","newsletter":"off"}'::jsonb,
+ SELECT 7,'p'||n,'{"alerts":"off","newsletter":"weekly"}'::jsonb,
  CASE WHEN n<=200 THEN now()-interval '1 minute' ELSE now() END,CASE WHEN n<=200 THEN 20 ELSE 0 END
  FROM generate_series(1,201) n;`)
 	if err != nil {
@@ -149,8 +149,8 @@ func TestNewsletterSendRetainsWindowUntilAcceptedDB(t *testing.T) {
  CREATE TABLE episodes (LIKE public.episodes INCLUDING ALL);
  INSERT INTO users(id,username,enabled) VALUES(7,'newsletter-test',true);
  INSERT INTO notification_email_prefs(user_id,profile_id,custom_email) VALUES(7,'reader','reader@example.test');
- INSERT INTO notification_delivery_preferences(user_id,profile_id,preferences,alerts_since)
- VALUES(7,'reader','{"alerts":"instant","newsletter":"off"}'::jsonb,now()-interval '1 hour');
+ INSERT INTO notification_delivery_preferences(user_id,profile_id,preferences,newsletter_since)
+ VALUES(7,'reader','{"alerts":"off","newsletter":"weekly"}'::jsonb,now()-interval '1 hour');
  INSERT INTO media_folders(id,type,name) VALUES(1,'movies','Movies');
  INSERT INTO media_items(content_id,type,title) VALUES('newsletter-movie','movie','Example movie');
  INSERT INTO release_events(id,library_id,kind,item_id,available_at,dedupe_key,created_at)
@@ -166,10 +166,15 @@ func TestNewsletterSendRetainsWindowUntilAcceptedDB(t *testing.T) {
 	system := &System{pool: pool, Settings: NewSettings(nil), EmailPrefs: NewEmailPrefsRepository(pool), mailSender: sender,
 		stores: preferenceTransactionTestProvider{store: store}, scopes: scopeByProfile{"reader": access.Scope{}}, publicURL: "https://example.test"}
 	config := NewsletterSettings{Enabled: true, Content: newsletter.DefaultSettings("en")}
-	config.Content.Delivery.InstantGapMinutes = 0
 	config.Content.Delivery.EmbedImages = false
+	config.Content.Recap.Personal = false
+	config.Content.Recap.Popular = false
+	// Make yesterday the newsletter day so the send is always due.
+	config.Content.Schedule.Timezone = "UTC"
+	config.Content.Schedule.WeeklyDay = (int(time.Now().UTC().Weekday()) + 6) % 7
+	config.Content.Schedule.WeeklyHour, config.Content.Schedule.WeeklyMinute = 0, 0
 	preferences := defaultDeliveryPreferences()
-	preferences.Alerts = "instant"
+	preferences.Newsletter = "weekly"
 	if err = system.SetDeliveryPreferences(ctx, 7, "reader", preferences); err != nil {
 		t.Fatal(err)
 	}
@@ -177,14 +182,14 @@ func TestNewsletterSendRetainsWindowUntilAcceptedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var before, after time.Time
-	if err = pool.QueryRow(ctx, `SELECT alerts_since FROM notification_delivery_preferences`).Scan(&before); err != nil {
+	if err = pool.QueryRow(ctx, `SELECT newsletter_since FROM notification_delivery_preferences`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	key := profileKey{userID: 7, profileID: "reader"}
 	if err = system.sendNewsletter(ctx, key, config); err == nil {
 		t.Fatal("transport failure not returned")
 	}
-	if err = pool.QueryRow(ctx, `SELECT alerts_since FROM notification_delivery_preferences`).Scan(&after); err != nil || !before.Equal(after) {
+	if err = pool.QueryRow(ctx, `SELECT newsletter_since FROM notification_delivery_preferences`).Scan(&after); err != nil || !before.Equal(after) {
 		t.Fatalf("failed send advanced watermark: %v %v", after, err)
 	}
 	if _, err = pool.Exec(ctx, `UPDATE notification_delivery_preferences SET attempted_at=NULL,failures=0`); err != nil {
@@ -197,7 +202,7 @@ func TestNewsletterSendRetainsWindowUntilAcceptedDB(t *testing.T) {
 	if err = system.sendNewsletter(accepted, key, config); err != nil {
 		t.Fatal(err)
 	}
-	if err = pool.QueryRow(ctx, `SELECT alerts_since FROM notification_delivery_preferences`).Scan(&after); err != nil || !after.After(before) {
+	if err = pool.QueryRow(ctx, `SELECT newsletter_since FROM notification_delivery_preferences`).Scan(&after); err != nil || !after.After(before) {
 		t.Fatalf("accepted send was not persisted after cancellation: %v %v", after, err)
 	}
 	var count int

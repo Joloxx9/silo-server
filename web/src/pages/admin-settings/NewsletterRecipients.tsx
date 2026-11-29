@@ -37,7 +37,6 @@ export function NewsletterRecipients({
   const [email, setEmail] = useState("");
   const [html, setHtml] = useState<string>();
   const [width, setWidth] = useState(680);
-  const [kind, setKind] = useState<"weekly" | "daily">("weekly");
   const run = useMutation({
     mutationFn: async (send: boolean) => {
       requireNotificationAuthority(authority);
@@ -45,7 +44,7 @@ export function NewsletterRecipients({
       const result = await v2("POST /api/v2/admin/notifications/newsletter/test", {
         body: {
           settings: config,
-          mode: kind,
+          mode: "weekly",
           ...(target ? { user_id: Number(user), profile_id: profile.join(":") } : {}),
           ...(send ? { email: email.trim() } : {}),
         },
@@ -95,17 +94,6 @@ export function NewsletterRecipients({
                   {r.email ? ` (${r.email})` : ""}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {tx("Email type")}
-            <select
-              className={selectClass}
-              value={kind}
-              onChange={(e) => setKind(e.target.value as "weekly" | "daily")}
-            >
-              <option value="weekly">{tx("Weekly newsletter")}</option>
-              <option value="daily">{tx("Daily new-release summary")}</option>
             </select>
           </label>
           <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
@@ -163,7 +151,7 @@ export function NewsletterRecipients({
         </summary>
         <p className="text-muted-foreground my-3 text-sm">
           {tx(
-            "Every profile on the server. Give a profile an email address here, for example a household profile that never signs in, and turn its weekly newsletter on. New-release alerts are each profile's own choice in its notification settings. Child profiles cannot receive email.",
+            "Every profile on the server. Give a profile an email address here, for example a household profile that never signs in, and turn its weekly newsletter on. Child profiles cannot receive email.",
           )}
         </p>
         {recipients.isError && <p role="alert">{tx("Could not load recipients.")}</p>}

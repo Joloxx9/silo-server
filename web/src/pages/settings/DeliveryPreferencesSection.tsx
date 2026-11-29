@@ -60,10 +60,9 @@ export function DeliveryPreferencesSection() {
     );
   const prefs = query.data;
   if (!prefs) return <p>{tx("Loading delivery preferences…")}</p>;
-  // Movies and episodes fill both emails; the viewing summary and popular
-  // titles appear only in the newsletter. Grey out what no enabled email uses.
+  // The toggles choose what the newsletter contains, so they are inactive
+  // while the newsletter is off.
   const newsletterOff = prefs.newsletter === "off";
-  const emailsOff = newsletterOff && prefs.alerts === "off";
   const update = (patch: Partial<Preferences>) => save.mutate({ ...prefs, ...patch });
   const toggle = (
     field:
@@ -101,29 +100,16 @@ export function DeliveryPreferencesSection() {
         {toggle("push_other", "Other notifications")}
       </SettingsGroup>
       <SettingsGroup
-        title={tx("New releases and newsletter")}
+        title={tx("Newsletter")}
         description={tx(
-          "Uses your verified notification email address below. Only titles available to this profile are included.",
+          "A weekly email with new movies and episodes and your viewing summary, sent to your verified notification email address below. Only titles available to this profile are included.",
         )}
       >
         {!capability.data.available && (
           <p className="text-muted-foreground">
-            {tx("Email alerts and newsletters are currently unavailable. Your choices are kept.")}
+            {tx("The newsletter is currently unavailable. Your choices are kept.")}
           </p>
         )}
-        <label className="flex items-center justify-between gap-4">
-          {tx("New-release alerts")}
-          <select
-            className="bg-background rounded border p-2"
-            value={prefs.alerts}
-            disabled={save.isPending}
-            onChange={(e) => update({ alerts: e.target.value as Preferences["alerts"] })}
-          >
-            <option value="off">{tx("Off")}</option>
-            <option value="instant">{tx("As new titles arrive")}</option>
-            <option value="daily">{tx("Daily summary")}</option>
-          </select>
-        </label>
         <label className="flex items-center justify-between gap-4">
           {tx("Newsletter")}
           <select
@@ -136,8 +122,8 @@ export function DeliveryPreferencesSection() {
             <option value="weekly">{tx("Weekly")}</option>
           </select>
         </label>
-        {toggle("movies", "New movies", emailsOff)}
-        {toggle("episodes", "New episodes", emailsOff)}
+        {toggle("movies", "New movies", newsletterOff)}
+        {toggle("episodes", "New episodes", newsletterOff)}
         {toggle("personal", "My viewing summary", newsletterOff)}
         {toggle("popular", "Popular titles", newsletterOff)}
         <p className="text-muted-foreground text-sm">

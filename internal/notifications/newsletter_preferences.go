@@ -40,12 +40,15 @@ func (p DeliveryPreferences) valid() bool {
 		(p.Newsletter == "off" || p.Newsletter == "daily" || p.Newsletter == "weekly")
 }
 
-// weeklyNewsletter folds the retired daily newsletter into the weekly one:
-// the newsletter is a weekly digest, and daily mail is the alerts summary.
+// weeklyNewsletter folds retired choices into the one email this fork adds:
+// a saved daily newsletter reads as weekly, and the retired new-release alerts
+// read as off. Upstream's per-profile email channel already covers new
+// releases, so the fork sends only the weekly newsletter.
 func (p *DeliveryPreferences) weeklyNewsletter() {
 	if p.Newsletter == "daily" {
 		p.Newsletter = "weekly"
 	}
+	p.Alerts = "off"
 }
 
 func (p DeliveryPreferences) allowsPush(kind string) bool {

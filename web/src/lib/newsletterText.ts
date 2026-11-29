@@ -4,6 +4,14 @@ import { useAppLanguage } from "@/i18n/hooks";
 // their Polish text lives here, keyed by the English source. Other languages
 // show English.
 const polish: Record<string, string> = {
+  "Enable the newsletter": "Włącz newsletter",
+  "Delivery limits": "Limity wysyłki",
+  "A weekly email with new movies and episodes and your viewing summary, sent to your verified notification email address below. Only titles available to this profile are included.":
+    "Cotygodniowy e-mail z nowymi filmami i odcinkami oraz podsumowaniem Twojego oglądania, wysyłany na zweryfikowany adres e-mail do powiadomień (poniżej). Uwzględniane są tylko tytuły dostępne dla tego profilu.",
+  "The newsletter is currently unavailable. Your choices are kept.":
+    "Newsletter jest teraz niedostępny. Twoje wybory zostają zapisane.",
+  "Every profile on the server. Give a profile an email address here, for example a household profile that never signs in, and turn its weekly newsletter on. Child profiles cannot receive email.":
+    "Wszystkie profile na serwerze. Tutaj możesz nadać profilowi adres e-mail, np. profilowi domowemu, który sam się nie loguje, i włączyć mu tygodniowy newsletter. Profile dziecięce nie mogą dostawać e-maili.",
   "Minimum viewers per title": "Minimalna liczba widzów tytułu",
   "Viewers are profiles. With 1, everyone sees titles that only one profile watched.":
     "Widz to profil. Przy 1 wszyscy zobaczą tytuły, które obejrzał tylko jeden profil.",

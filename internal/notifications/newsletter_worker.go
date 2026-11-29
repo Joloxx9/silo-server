@@ -43,7 +43,7 @@ func (s *System) sweepNewsletters(ctx context.Context) error {
 	rows, err := s.pool.Query(ctx, `SELECT p.user_id,p.profile_id FROM notification_delivery_preferences p
  JOIN users u ON u.id=p.user_id AND u.enabled=true
  JOIN notification_email_prefs e ON e.user_id=p.user_id AND e.profile_id=p.profile_id AND e.custom_email<>''
- WHERE (p.preferences->>'alerts'<>'off' OR p.preferences->>'newsletter'<>'off')
+ WHERE p.preferences->>'newsletter'<>'off'
  AND (p.failures<=0 OR p.attempted_at IS NULL OR p.attempted_at +
  LEAST($1::double precision*power(2,LEAST(p.failures-1,30)),$2::double precision)*interval '1 millisecond'<=now())
  ORDER BY p.attempted_at NULLS FIRST LIMIT 200`, channelFailureBackoffBase.Milliseconds(), channelFailureBackoffMax.Milliseconds())
