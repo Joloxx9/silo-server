@@ -152,7 +152,8 @@ func (s *webPushSender) processAttempt(ctx context.Context, attempt DeliveryAtte
 			return
 		}
 		if !ok {
-			_ = s.subscriptions.FinalizeAttempt(ctx, attempt.ID, WebhookOutcomeFailed, attempt.AttemptNumber+1, nil, "push disabled by profile", nil)
+			_, _ = s.subscriptions.FinalizeAttempt(ctx, attempt, WebhookOutcomeFailed,
+				attempt.AttemptNumber+1, nil, "push disabled by profile", nil)
 			return
 		}
 	}
