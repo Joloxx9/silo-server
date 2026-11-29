@@ -191,6 +191,8 @@ export function useLibraryForm({
   const [metadataLanguage, setMetadataLanguage] = useState(library?.metadata_language ?? "en");
   const savedArtworkLanguage = library?.artwork_language ?? "";
   const [artworkLanguage, setArtworkLanguage] = useState(savedArtworkLanguage);
+  const savedPlainVideos = library?.plain_videos ?? false;
+  const [plainVideos, setPlainVideos] = useState(savedPlainVideos);
   const [autoTranslateMetadata, setAutoTranslateMetadata] = useState(
     library?.auto_translate_metadata ?? false,
   );
@@ -361,6 +363,9 @@ export function useLibraryForm({
     if (library && artworkLanguage !== savedArtworkLanguage) {
       body.artwork_language = artworkLanguage;
     }
+    if (library && plainVideos !== savedPlainVideos) {
+      body.plain_videos = plainVideos;
+    }
     // Sent only when it changes: servers without seek previews reject the
     // member, and a web build can reach one during a rolling upgrade.
     const trickplay = settingSupport.trickplay && trickplayEnabled;
@@ -437,6 +442,8 @@ export function useLibraryForm({
     setMetadataLanguage,
     artworkLanguage,
     setArtworkLanguage,
+    plainVideos,
+    setPlainVideos,
     autoTranslateMetadata,
     setAutoTranslateMetadata,
     chapterThumbnailsEnabled,

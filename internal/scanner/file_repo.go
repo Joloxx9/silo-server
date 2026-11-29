@@ -2082,6 +2082,7 @@ func (r *FileRepository) GetUnmatched(ctx context.Context, limit int) ([]*models
 		  AND mf.missing_since IS NULL
 		  AND mf.match_suppressed_at IS NULL
 		  AND folders.enabled = true
+		  AND folders.plain_videos = false
 		ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 		LIMIT $1`
 	rows, err := r.pool.Query(ctx, query, limit)
@@ -2120,6 +2121,7 @@ func (r *FileRepository) ClaimUnmatched(ctx context.Context, limit int) ([]*mode
 			  AND mf.missing_since IS NULL
 			  AND mf.match_suppressed_at IS NULL
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
@@ -2191,6 +2193,7 @@ func (r *FileRepository) ClaimUnmatchedNonSeries(ctx context.Context, limit int)
 			  AND mf.missing_since IS NULL
 			  AND mf.match_suppressed_at IS NULL
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND lower(trim(folders.type)) NOT IN ('series', 'tv', 'show', 'tvshows')
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $1
@@ -2236,6 +2239,7 @@ func (r *FileRepository) ClaimUnmatchedMixed(ctx context.Context, limit int) ([]
 			  AND mf.missing_since IS NULL
 			  AND mf.match_suppressed_at IS NULL
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND lower(trim(folders.type)) NOT IN ('series', 'tv', 'show', 'tvshows', 'movie', 'movies')
 			  AND lower(trim(COALESCE(mf.base_type, ''))) NOT IN ('series', 'movie')
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC

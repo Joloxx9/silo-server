@@ -481,6 +481,32 @@ function BoxSetFields({ form }: { form: LibraryFormController }) {
   );
 }
 
+// Fork-only setting, so its text is not in the shared translation catalog:
+// Polish follows the app language, other languages show English.
+function PlainVideosField({ form }: { form: LibraryFormController }) {
+  const pl = useAppLanguage().toLowerCase().startsWith("pl");
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0 space-y-0.5">
+        <Label htmlFor="plain-videos">
+          {pl ? "Zwykłe wideo (bez dopasowania)" : "Plain videos (no matching)"}
+        </Label>
+        <p className="text-muted-foreground text-xs">
+          {pl
+            ? "Każdy plik to osobna pozycja z tytułem z nazwy pliku. Silo nie szuka ich w TMDB ani TVDB. Zmiana działa od następnego skanu."
+            : "Every file is its own item titled from its file name. Silo does not look them up in TMDB or TVDB. Takes effect on the next scan."}
+        </p>
+      </div>
+      <Switch
+        id="plain-videos"
+        className={SWITCH_TOUCH_TARGET}
+        checked={form.plainVideos}
+        onCheckedChange={form.setPlainVideos}
+      />
+    </div>
+  );
+}
+
 function ArtworkLanguageField({ form }: { form: LibraryFormController }) {
   return (
     <div className="space-y-1.5">
@@ -533,6 +559,7 @@ export function MetadataFields({ form }: { form: LibraryFormController }) {
           {t("web.admin.common.libraryEditor.metadata.languageHelp")}
         </p>
       </div>
+      {form.library && <PlainVideosField form={form} />}
       {form.library && <ArtworkLanguageField form={form} />}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-0.5">

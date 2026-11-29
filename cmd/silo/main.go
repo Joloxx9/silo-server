@@ -2694,6 +2694,9 @@ func main() {
 			deps.RealtimeHub,
 		)
 		deps.LibraryIngester = libraryIngestExecutor
+		if deps.DB != nil {
+			libraryIngestExecutor.SetPlainVideoLinker(catalog.NewPlainVideoLinker(deps.DB))
+		}
 		if metadataService != nil {
 			libraryIngestExecutor.SetLocalSidecarChecker(metadataService)
 		}

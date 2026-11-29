@@ -329,6 +329,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		Enabled:                  req.Enabled,
 		MetadataLanguage:         req.MetadataLanguage,
 		ArtworkLanguage:          req.ArtworkLanguage,
+		PlainVideos:              req.PlainVideos,
 		AutoTranslateMetadata:    req.AutoTranslateMetadata,
 		ChapterThumbnailsEnabled: req.ChapterThumbnailsEnabled,
 		IntroDetectionEnabled:    req.IntroDetectionEnabled,

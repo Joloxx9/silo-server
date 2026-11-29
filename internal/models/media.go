@@ -15,14 +15,17 @@ const (
 
 // MediaFolder represents a row in the media_folders table.
 type MediaFolder struct {
-	ID                       int
-	Paths                    []string // from media_folder_paths child table
-	Type                     string   // movies, series, mixed
-	Name                     string
-	Enabled                  bool
-	MetadataLanguage         string // ISO 639-1 code (e.g. "en", "ja")
-	ArtworkLanguage          string // ISO 639-1 code for posters/logos with text; "" follows MetadataLanguage
-	AutoTranslateMetadata    bool   // AI-translate descriptions when providers lack this language
+	ID               int
+	Paths            []string // from media_folder_paths child table
+	Type             string   // movies, series, mixed
+	Name             string
+	Enabled          bool
+	MetadataLanguage string // ISO 639-1 code (e.g. "en", "ja")
+	ArtworkLanguage  string // ISO 639-1 code for posters/logos with text; "" follows MetadataLanguage
+	// PlainVideos makes every file of the library its own unmatched item
+	// titled from its file name, with no metadata provider lookups.
+	PlainVideos              bool
+	AutoTranslateMetadata    bool // AI-translate descriptions when providers lack this language
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
 	// TrickplayEnabled generates seek-bar previews for the library's video

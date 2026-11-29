@@ -31,6 +31,7 @@ type Library struct {
 	Enabled                    bool     `json:"enabled" example:"true"`
 	MetadataLanguage           string   `json:"metadata_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en" example:"en"`
 	ArtworkLanguage            string   `json:"artwork_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code posters, logos and other artwork with text are picked in; empty follows metadata_language" example:"en"`
+	PlainVideos                bool     `json:"plain_videos" doc:"Every file is its own unmatched item titled from its file name, and no metadata provider is asked about it" example:"false"`
 	AutoTranslateMetadata      bool     `json:"auto_translate_metadata" doc:"Translate descriptions when providers lack the language" example:"false"`
 	ChapterThumbnailsEnabled   bool     `json:"chapter_thumbnails_enabled" example:"false"`
 	ChapterThumbnailsSupported bool     `json:"chapter_thumbnails_supported" doc:"Whether the server can produce chapter thumbnails (public asset storage is configured)" example:"true"`
@@ -75,6 +76,7 @@ type LibraryUpdate struct {
 	Enabled                  *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
 	MetadataLanguage         *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
 	ArtworkLanguage          *string   `json:"artwork_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list that artwork with text is picked in; empty follows metadata_language. Sending it queues a full metadata refresh that re-picks the artwork" example:"en"`
+	PlainVideos              *bool     `json:"plain_videos,omitempty" nullable:"false" doc:"Treat every file as its own unmatched item titled from its file name, with no metadata provider lookups. Takes effect on the next scan" example:"false"`
 	AutoTranslateMetadata    *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
 	ChapterThumbnailsEnabled *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
 	IntroDetectionEnabled    *bool     `json:"intro_detection_enabled,omitempty" nullable:"false" example:"false"`
@@ -1133,6 +1135,7 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 		Enabled:                  in.Body.Enabled,
 		MetadataLanguage:         in.Body.MetadataLanguage,
 		ArtworkLanguage:          in.Body.ArtworkLanguage,
+		PlainVideos:              in.Body.PlainVideos,
 		AutoTranslateMetadata:    in.Body.AutoTranslateMetadata,
 		ChapterThumbnailsEnabled: in.Body.ChapterThumbnailsEnabled,
 		IntroDetectionEnabled:    in.Body.IntroDetectionEnabled,
@@ -1563,6 +1566,7 @@ func libraryOf(v handlers.LibraryView) Library {
 		Enabled:                    v.Enabled,
 		MetadataLanguage:           v.MetadataLanguage,
 		ArtworkLanguage:            v.ArtworkLanguage,
+		PlainVideos:                v.PlainVideos,
 		AutoTranslateMetadata:      v.AutoTranslateMetadata,
 		ChapterThumbnailsEnabled:   v.ChapterThumbnailsEnabled,
 		ChapterThumbnailsSupported: v.ChapterThumbnailsSupported,

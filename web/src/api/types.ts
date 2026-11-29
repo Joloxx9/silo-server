@@ -3577,6 +3577,8 @@ export interface Library {
   metadata_language: string;
   /** Language posters and other artwork with text are picked in; empty follows metadata_language. Absent from servers without it. */
   artwork_language?: string;
+  /** Every file is its own unmatched item titled from its file name, with no metadata lookups. Absent from servers without it. */
+  plain_videos?: boolean;
   auto_translate_metadata: boolean;
   chapter_thumbnails_enabled: boolean;
   chapter_thumbnails_supported: boolean;
@@ -3739,6 +3741,8 @@ export interface CreateLibraryRequest {
   metadata_language?: string;
   /** Update only, and sent only when it changes; createLibrary does not take it. */
   artwork_language?: string;
+  /** Update only, and sent only when it changes; createLibrary does not take it. */
+  plain_videos?: boolean;
   auto_translate_metadata?: boolean;
   chapter_thumbnails_enabled?: boolean;
   intro_detection_enabled?: boolean;

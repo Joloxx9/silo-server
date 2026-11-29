@@ -255,9 +255,11 @@ type updateLibraryRequest struct {
 	AutoTranslateMetadata *bool     `json:"auto_translate_metadata,omitempty"`
 	// ArtworkLanguage is set only by the v2 updateLibrary operation; ""
 	// makes artwork follow the metadata language again.
-	ArtworkLanguage          *string `json:"-"`
-	ChapterThumbnailsEnabled *bool   `json:"chapter_thumbnails_enabled,omitempty"`
-	IntroDetectionEnabled    *bool   `json:"intro_detection_enabled,omitempty"`
+	ArtworkLanguage *string `json:"-"`
+	// PlainVideos is set only by the v2 updateLibrary operation.
+	PlainVideos              *bool `json:"-"`
+	ChapterThumbnailsEnabled *bool `json:"chapter_thumbnails_enabled,omitempty"`
+	IntroDetectionEnabled    *bool `json:"intro_detection_enabled,omitempty"`
 	// TrailerKinds is the allow-list of remote video kinds fetched during
 	// metadata refresh (ExtraKind values); empty array disables remote videos.
 	TrailerKinds *[]string `json:"trailer_kinds,omitempty"`
@@ -320,6 +322,8 @@ type libraryResponse struct {
 	RealtimeMonitoring bool `json:"-"`
 	// ArtworkLanguage is read by the v2 library view only.
 	ArtworkLanguage string `json:"-"`
+	// PlainVideos is read by the v2 library view only.
+	PlainVideos bool `json:"-"`
 	// TrickplayEnabled and TrickplaySupported are read by the v2 library
 	// view only.
 	TrickplayEnabled   bool `json:"-"`
@@ -464,6 +468,7 @@ func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 		ScanWarningAt:              f.ScanWarningAt,
 		RealtimeMonitoring:         f.RealtimeMonitoring,
 		ArtworkLanguage:            f.ArtworkLanguage,
+		PlainVideos:                f.PlainVideos,
 		TrickplayEnabled:           f.TrickplayEnabled,
 		BoxSetsEnabled:             f.BoxSetsEnabled,
 		BoxSetMinMovies:            f.BoxSetMinMovies,

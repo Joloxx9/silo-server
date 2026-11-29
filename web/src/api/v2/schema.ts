@@ -31309,6 +31309,11 @@ export interface components {
        */
       paths: string[];
       /**
+       * @description Every file is its own unmatched item titled from its file name, and no metadata provider is asked about it
+       * @example false
+       */
+      plain_videos: boolean;
+      /**
        * Format: uri-reference
        * @description Presigned poster URL; absent when the library has no poster
        */
@@ -31879,6 +31884,11 @@ export interface components {
        *     ]
        */
       paths?: string[];
+      /**
+       * @description Treat every file as its own unmatched item titled from its file name, with no metadata provider lookups. Takes effect on the next scan
+       * @example false
+       */
+      plain_videos?: boolean;
       /**
        * @description Scan automatically when files in the library's folders change. Takes effect only while the server-wide scanner.realtime_monitoring setting is on.
        * @example true

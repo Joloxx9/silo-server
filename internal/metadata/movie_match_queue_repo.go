@@ -48,7 +48,10 @@ func requirePositiveMovieQueueID(label string, value int) error {
 // would re-enqueue them only for the worker to skip them again. Files of an
 // item an admin ignored are excluded the same way, even for a requested
 // rerun, so syncs drop their rows instead of keeping them pending or parked.
+// A plain-videos library never matches: the ingest links its files to
+// path-derived local items instead (libraryingest.PlainVideoLinker).
 const movieQueueFileBaseEligibleCond = `folders.enabled = true
+	  AND folders.plain_videos = false
 	  AND mi.match_ignored_at IS NULL
 	  AND (
 		lower(trim(folders.type)) IN ('movie', 'movies') OR

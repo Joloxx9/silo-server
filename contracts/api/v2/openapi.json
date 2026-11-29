@@ -42299,6 +42299,13 @@
             },
             "type": "array"
           },
+          "plain_videos": {
+            "description": "Every file is its own unmatched item titled from its file name, and no metadata provider is asked about it",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "poster_url": {
             "description": "Presigned poster URL; absent when the library has no poster",
             "format": "uri-reference",
@@ -42379,6 +42386,7 @@
           "enabled",
           "metadata_language",
           "artwork_language",
+          "plain_videos",
           "auto_translate_metadata",
           "chapter_thumbnails_enabled",
           "chapter_thumbnails_supported",
@@ -43546,6 +43554,13 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "plain_videos": {
+            "description": "Treat every file as its own unmatched item titled from its file name, with no metadata provider lookups. Takes effect on the next scan",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
           },
           "realtime_monitoring": {
             "description": "Scan automatically when files in the library's folders change. Takes effect only while the server-wide scanner.realtime_monitoring setting is on.",

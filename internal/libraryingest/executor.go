@@ -43,6 +43,12 @@ type LocalSidecarChecker interface {
 	CheckLocalSidecars(ctx context.Context, folderID int, scopePath string, listing scanner.SidecarListing) (reapplied []string, err error)
 }
 
+// PlainVideoLinker links the files of a plain-videos library to their own
+// path-derived items, in place of metadata matching.
+type PlainVideoLinker interface {
+	LinkPlainVideos(ctx context.Context, folderID int, scopePath string) (linked int, err error)
+}
+
 // FolderRepository provides scan bookkeeping for library ingest.
 type FolderRepository interface {
 	UpdateLastScanned(ctx context.Context, id int, scannedAt time.Time) error
@@ -109,6 +115,7 @@ type Executor struct {
 	realtime        *notifications.Hub
 	availability    *notifications.AvailabilityDetector
 	localSidecars   LocalSidecarChecker
+	plainVideos     PlainVideoLinker
 	now             func() time.Time
 
 	// tvDrainSettleWindow overrides scopedTVDrainSettleWindow when > 0. Kept
@@ -149,6 +156,13 @@ func NewExecutor(
 func (e *Executor) SetAvailabilityDetector(detector *notifications.AvailabilityDetector) {
 	if e != nil {
 		e.availability = detector
+	}
+}
+
+// SetPlainVideoLinker sets what links plain-videos libraries after a scan.
+func (e *Executor) SetPlainVideoLinker(linker PlainVideoLinker) {
+	if e != nil {
+		e.plainVideos = linker
 	}
 }
 
@@ -208,6 +222,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		path:     cleanScopePath(rawPath),
 	}
 	matchScopes := scopeMatchPaths(folder, mode, claim.path)
+	// A plain-videos library is never matched: its files are linked to their
+	// own items once the scan is done, so no drainer runs during the scan.
+	plainVideos := folder.PlainVideos && e.plainVideos != nil
+	drainScopes := matchScopes
+	if plainVideos {
+		drainScopes = nil
+	}
 	entry, err := e.begin(scanCtx, claim, cancel)
 	if err != nil {
 		return nil, err
@@ -228,13 +249,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	defer stopDrainers()
 	drainerErrCh := make(chan error, 1)
 	var drainerWG sync.WaitGroup
-	if len(matchScopes) > 0 {
+	if len(drainScopes) > 0 {
 		slog.InfoContext(ctx, "library ingest: concurrent scoped matching started", "component", "libraryingest",
 			"folder_id", folder.ID,
 			"mode", mode,
-			"scope_count", len(matchScopes),
+			"scope_count", len(drainScopes),
 		)
-		for _, scopePath := range matchScopes {
+		for _, scopePath := range drainScopes {
 			scopePath := scopePath
 			drainerWG.Go(func() {
 				ticker := time.NewTicker(scopedDrainInterval)
@@ -312,7 +333,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		return nil, err
 	}
 	matchScopes = scanMatchScopes
-	if shouldWaitForTVQueueSettle(folder, scanResult, ingestsUnlinked(ctx)) {
+	if !plainVideos && shouldWaitForTVQueueSettle(folder, scanResult, ingestsUnlinked(ctx)) {
 		settleWindow := e.tvDrainSettleWindow
 		if settleWindow <= 0 {
 			settleWindow = scopedTVDrainSettleWindow
@@ -367,7 +388,26 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			return value.New + value.Updated + value.Unchanged + value.NoVideo
 		}),
 	})
+	if plainVideos {
+		linkScopes := matchScopes
+		if mode == scopeModeLibrary {
+			linkScopes = []string{""}
+		}
+		linkStarted := time.Now()
+		for _, scopePath := range linkScopes {
+			linked, err := e.plainVideos.LinkPlainVideos(scanCtx, folder.ID, scopePath)
+			result.MatchedFiles += linked
+			if err != nil {
+				result.MatchDuration += time.Since(linkStarted)
+				return result, fmt.Errorf("link plain videos in scope %q: %w", scopePath, err)
+			}
+		}
+		result.MatchDuration += time.Since(linkStarted)
+	}
 	for _, scopePath := range matchScopes {
+		if plainVideos {
+			break
+		}
 		if !usesDedicatedEnrichment(folder.Type) {
 			matchStarted := time.Now()
 			matched, err := e.matcher.ProcessAllByFolderAndPathPrefix(scanCtx, folder.ID, scopePath, runStartedAt)

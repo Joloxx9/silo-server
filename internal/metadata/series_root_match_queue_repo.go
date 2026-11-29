@@ -89,6 +89,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			WHERE mf.media_folder_id = $1
 			  AND mf.observed_root_path = $2
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND (
 				lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
 				(lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series')
@@ -150,6 +151,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 			WHERE mf.media_folder_id = q.media_folder_id
 			  AND mf.observed_root_path = q.observed_root_path
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND (
 				lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
 				(lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series')
@@ -197,6 +199,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND (
 				lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
 				(lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series')
@@ -258,6 +261,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 			WHERE mf.media_folder_id = q.media_folder_id
 			  AND mf.observed_root_path = q.observed_root_path
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND (
 				lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
 				(lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series')
@@ -310,6 +314,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND (
 				lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
 				(lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series')
@@ -389,6 +394,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			WHERE mf.media_folder_id = q.media_folder_id
 			  AND mf.observed_root_path = q.observed_root_path
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND (
 				lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows') OR
 				(lower(trim(folders.type)) = 'mixed' AND lower(trim(mf.base_type)) = 'series')
@@ -429,6 +435,7 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 			WHERE q.state = 'pending'
 			  AND q.available_at <= NOW()
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
 			  AND EXISTS (
 				SELECT 1
@@ -536,6 +543,7 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 			  AND q.state = 'pending'
 			  AND q.available_at <= NOW()
 			  AND folders.enabled = true
+			  AND folders.plain_videos = false
 			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
 			  AND (
 				q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
