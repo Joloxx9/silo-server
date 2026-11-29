@@ -4,6 +4,11 @@ import { useAppLanguage } from "@/i18n/hooks";
 // their Polish text lives here, keyed by the English source. Other languages
 // show English.
 const polish: Record<string, string> = {
+  "No verified address": "Brak zweryfikowanego adresu",
+  "The profile adds and verifies its email address in its own notification settings.":
+    "Profil sam dodaje i weryfikuje adres e-mail w swoich ustawieniach powiadomień.",
+  "Every profile on the server and what it gets by email. Each profile adds and verifies its own address; once it has one, you can change its choices here. Child profiles cannot receive email.":
+    "Wszystkie profile na serwerze i to, co dostają e-mailem. Każdy profil sam dodaje i weryfikuje swój adres; gdy go ma, tutaj możesz zmienić jego wybory. Profile dziecięce nie mogą dostawać e-maili.",
   "Watchlist and requests": "Watchlista i prośby",
   Nothing: "Nic",
   "There is nothing to put in this email yet, so no email.":

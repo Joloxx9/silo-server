@@ -46419,7 +46419,7 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "description": "Address the admin vouches for; stored as verified. Empty removes it and stops email.",
+            "description": "Ignored: each profile sets and verifies its own address.",
             "type": "string"
           },
           "email_mode": {
@@ -46441,7 +46441,6 @@
           }
         },
         "required": [
-          "email",
           "newsletter"
         ],
         "type": "object"

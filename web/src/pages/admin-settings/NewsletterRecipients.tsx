@@ -168,7 +168,7 @@ export function NewsletterRecipients({
         </summary>
         <p className="text-muted-foreground my-3 text-sm">
           {tx(
-            "Every profile on the server and what it gets by email. Give a profile an email address here, for example a household profile that never signs in. Email choices can be changed once a profile has an address. Child profiles cannot receive email.",
+            "Every profile on the server and what it gets by email. Each profile adds and verifies its own address; once it has one, you can change its choices here. Child profiles cannot receive email.",
           )}
         </p>
         {recipients.isError && <p role="alert">{tx("Could not load recipients.")}</p>}
@@ -200,41 +200,26 @@ function RecipientRow({
   onSaved: () => void;
 }) {
   const tx = useNewsletterText();
-  // The primary profile is offered the account's own address; it is saved
-  // only when the admin presses Save.
-  const [email, setEmail] = useState(r.email || (r.is_primary ? r.account_email : ""));
   const savedInstant = r.email_mode === "per_episode" || r.email_mode === "per_episode_and_digest";
   const savedDigest = r.email_mode === "daily_digest" || r.email_mode === "per_episode_and_digest";
   const [newsletter, setNewsletter] = useState(r.newsletter !== "off");
   const [instant, setInstant] = useState(savedInstant);
   const [digest, setDigest] = useState(savedDigest);
   const dirty =
-    email.trim() !== r.email ||
-    newsletter !== (r.newsletter !== "off") ||
-    instant !== savedInstant ||
-    digest !== savedDigest;
+    newsletter !== (r.newsletter !== "off") || instant !== savedInstant || digest !== savedDigest;
   const save = useMutation({
     mutationFn: async () => {
       requireNotificationAuthority(authority);
-      // A profile's first address starts with the defaults: the newsletter
-      // and the watchlist and request email on, the daily summary off.
-      const first = !r.email;
-      const on = {
-        newsletter: first || newsletter,
-        instant: first || instant,
-        digest: !first && digest,
-      };
       await v2("PUT /api/v2/admin/notifications/newsletter/recipients/{user_id}/{profile_id}", {
         path: { user_id: r.user_id, profile_id: r.profile_id },
         body: {
-          email: email.trim(),
-          newsletter: on.newsletter ? "weekly" : "off",
+          newsletter: newsletter ? "weekly" : "off",
           email_mode:
-            on.instant && on.digest
+            instant && digest
               ? "per_episode_and_digest"
-              : on.instant
+              : instant
                 ? "per_episode"
-                : on.digest
+                : digest
                   ? "daily_digest"
                   : "off",
         },
@@ -249,17 +234,16 @@ function RecipientRow({
     },
     onError: (e) => toast.error(e.message),
   });
-  // Choices apply to a saved address only; a new one is saved with defaults.
-  const noEmail = !r.email || r.is_child;
+  // Only the profile sets and verifies its address; the admin changes its
+  // choices once it has one.
+  const locked = !r.email || r.is_child;
   const choice = (label: string, checked: boolean, set: (value: boolean) => void) => (
     <label className="flex items-center justify-between gap-4 text-sm">
-      <span className={noEmail ? "text-muted-foreground" : undefined}>{tx(label)}</span>
-      <Switch checked={checked && !noEmail} disabled={noEmail} onCheckedChange={set} />
+      <span className={locked ? "text-muted-foreground" : undefined}>{tx(label)}</span>
+      <Switch checked={checked && !locked} disabled={locked} onCheckedChange={set} />
     </label>
   );
-  const [open, setOpen] = useState(
-    () => rememberedOpen(r) ?? ((!!r.email || r.is_primary) && !r.is_child),
-  );
+  const [open, setOpen] = useState(() => rememberedOpen(r) ?? (!!r.email && !r.is_child));
   const summary = r.is_child
     ? tx("Child profile")
     : r.email
@@ -272,7 +256,7 @@ function RecipientRow({
             .filter(Boolean)
             .join(", ") || tx("Nothing")
         }`
-      : tx("No address");
+      : tx("No verified address");
   return (
     <details
       className="rounded border p-3"
@@ -292,21 +276,6 @@ function RecipientRow({
           {r.last_sent_at ? new Date(r.last_sent_at).toLocaleString() : tx("Never")}
         </span>
       </summary>
-      <div className="mt-2 flex flex-wrap items-end gap-2">
-        <label className="flex min-w-56 flex-1 flex-col gap-1 text-sm">
-          {tx("Email")}
-          <Input
-            type="email"
-            placeholder="name@example.com"
-            value={email}
-            disabled={r.is_child}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <Button disabled={!dirty || save.isPending || r.is_child} onClick={() => save.mutate()}>
-          {tx("Save")}
-        </Button>
-      </div>
       <div className="mt-3 space-y-2">
         {choice("Weekly newsletter", newsletter, setNewsletter)}
         {choice("When a title from your watchlist or request arrives", instant, setInstant)}
@@ -317,16 +286,18 @@ function RecipientRow({
           {tx("Child profiles cannot receive email.")}
         </p>
       ) : (
-        !email.trim() && (
+        !r.email && (
           <p className="text-muted-foreground mt-2 text-xs">
-            {tx("Enter an email address and save it to choose what the profile gets.")}
+            {tx(
+              "The profile adds and verifies its email address in its own notification settings.",
+            )}
           </p>
         )
       )}
-      {!r.email && r.is_primary && email.trim() && email.trim() === r.account_email && (
-        <p className="text-muted-foreground mt-2 text-xs">
-          {tx("Suggested from the account's sign-in address. Press Save to use it.")}
-        </p>
+      {!locked && (
+        <Button className="mt-3" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+          {tx("Save")}
+        </Button>
       )}
     </details>
   );

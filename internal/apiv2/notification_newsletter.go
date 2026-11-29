@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/newsletter"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -40,7 +39,7 @@ type NewsletterPreviewOutput struct {
 type newsletterAdminService interface {
 	NewsletterRecipients(context.Context) ([]notifications.NewsletterRecipient, error)
 	NewsletterTestSend(context.Context, notifications.NewsletterTest) (notifications.NewsletterTestResult, error)
-	SetNewsletterRecipient(ctx context.Context, userID int, profileID, address, newsletter, emailMode string) error
+	SetNewsletterRecipient(ctx context.Context, userID int, profileID, newsletter, emailMode string) error
 }
 type NewsletterRecipientView struct {
 	UserID       int             `json:"user_id"`
@@ -65,7 +64,7 @@ type NewsletterRecipientInput struct {
 	UserID    int    `path:"user_id" minimum:"1"`
 	ProfileID string `path:"profile_id"`
 	Body      struct {
-		Email      string `json:"email" doc:"Address the admin vouches for; stored as verified. Empty removes it and stops email."`
+		Email      string `json:"email,omitempty" doc:"Ignored: each profile sets and verifies its own address."`
 		Newsletter string `json:"newsletter" enum:"off,weekly"`
 		EmailMode  string `json:"email_mode,omitempty" enum:"off,per_episode,daily_digest,per_episode_and_digest" doc:"Notification email mode; omitted keeps the current one."`
 	}
@@ -309,11 +308,7 @@ func registerNotificationNewsletter(reg *Registry) {
 		if !ok {
 			return nil, unavailable("newsletter")
 		}
-		b := in.Body
-		if b.Email == "" {
-			b.Newsletter, b.EmailMode = "off", "off"
-		}
-		if err := svc.SetNewsletterRecipient(ctx, in.UserID, in.ProfileID, strings.TrimSpace(b.Email), b.Newsletter, b.EmailMode); err != nil {
+		if err := svc.SetNewsletterRecipient(ctx, in.UserID, in.ProfileID, in.Body.Newsletter, in.Body.EmailMode); err != nil {
 			return nil, newsletterProblem(err)
 		}
 		return nil, nil

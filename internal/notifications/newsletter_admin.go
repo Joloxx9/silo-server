@@ -114,43 +114,26 @@ func (s *System) NewsletterRecipients(ctx context.Context) ([]NewsletterRecipien
 	return out, nil
 }
 
-// SetNewsletterRecipient lets the admin give a profile an address and turn its
-// newsletter on or off, for household profiles that never sign in on their
-// own. New-release alerts stay the profile's own choice and are not touched.
-// The admin vouches for the address, so it is stored as verified. An empty
-// address removes it and stops that profile's email.
-func (s *System) SetNewsletterRecipient(ctx context.Context, userID int, profileID, address, newsletterMode, emailMode string) error {
+// SetNewsletterRecipient changes a profile's email choices for the admin:
+// the weekly newsletter and the notification email mode. Only the profile
+// sets and verifies its own address, so a profile without a verified address
+// cannot be changed here.
+func (s *System) SetNewsletterRecipient(ctx context.Context, userID int, profileID, newsletterMode, emailMode string) error {
 	if s.lookupProfile(ctx, userID, profileID) == nil {
 		return fmt.Errorf("%w: profile", ErrNewsletterTest)
 	}
-	if address == "" {
-		return s.EmailPrefs.ClearCustomAddress(ctx, userID, profileID)
-	}
-	parsed, err := netmail.ParseAddress(address)
-	if err != nil {
-		return fmt.Errorf("%w: address", ErrNewsletterTest)
-	}
-	address = parsed.Address
 	if emailMode != "" && !ValidChannelMode(emailMode) {
 		return fmt.Errorf("%w: email mode", ErrNewsletterTest)
 	}
 	if (newsletterMode != "off" || (emailMode != "" && emailMode != EmailModeOff)) && s.profileIsChild(ctx, userID, profileID) {
 		return ErrEmailChildProfile
 	}
-	inUse, err := addressInUse(ctx, s.pool, address, profileID, userID)
+	prefs, err := s.EmailPrefs.Get(ctx, userID, profileID)
 	if err != nil {
 		return err
 	}
-	if inUse {
-		return fmt.Errorf("%w: this address already belongs to another profile or account", ErrNewsletterTest)
-	}
-	if _, err = s.pool.Exec(ctx, `INSERT INTO notification_email_prefs(profile_id,user_id,mode,custom_email) VALUES($1,$2,'off',$3)
- ON CONFLICT(user_id,profile_id) DO UPDATE SET custom_email=EXCLUDED.custom_email,pending_email='',pending_token_hash='',pending_expires_at=NULL,updated_at=now()`,
-		profileID, userID, address); err != nil {
-		if isUniqueViolation(err) {
-			return fmt.Errorf("%w: this address already belongs to another profile", ErrNewsletterTest)
-		}
-		return err
+	if prefs.CustomEmail == "" {
+		return ErrEmailNoAddress
 	}
 	if emailMode != "" {
 		if err = s.EmailPrefs.SetMode(ctx, userID, profileID, emailMode); err != nil {

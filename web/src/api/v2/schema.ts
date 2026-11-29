@@ -33095,8 +33095,8 @@ export interface components {
       weekly_when_empty: boolean;
     };
     NewsletterRecipientInputBody: {
-      /** @description Address the admin vouches for; stored as verified. Empty removes it and stops email. */
-      email: string;
+      /** @description Ignored: each profile sets and verifies its own address. */
+      email?: string;
       /**
        * @description Notification email mode; omitted keeps the current one.
        * @enum {string}
