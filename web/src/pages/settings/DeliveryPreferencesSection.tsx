@@ -60,6 +60,10 @@ export function DeliveryPreferencesSection() {
     );
   const prefs = query.data;
   if (!prefs) return <p>{tx("Loading delivery preferences…")}</p>;
+  // Movies and episodes fill both emails; the viewing summary and popular
+  // titles appear only in the newsletter. Grey out what no enabled email uses.
+  const newsletterOff = prefs.newsletter === "off";
+  const emailsOff = newsletterOff && prefs.alerts === "off";
   const update = (patch: Partial<Preferences>) => save.mutate({ ...prefs, ...patch });
   const toggle = (
     field:
@@ -72,12 +76,13 @@ export function DeliveryPreferencesSection() {
       | "personal"
       | "popular",
     label: string,
+    inactive = false,
   ) => (
     <label key={field} className="flex items-center justify-between gap-4">
-      <span>{tx(label)}</span>
+      <span className={inactive ? "text-muted-foreground" : undefined}>{tx(label)}</span>
       <Switch
         checked={prefs[field]}
-        disabled={save.isPending}
+        disabled={save.isPending || inactive}
         onCheckedChange={(value) => update({ [field]: value })}
       />
     </label>
@@ -131,10 +136,10 @@ export function DeliveryPreferencesSection() {
             <option value="weekly">{tx("Weekly")}</option>
           </select>
         </label>
-        {toggle("movies", "New movies")}
-        {toggle("episodes", "New episodes")}
-        {toggle("personal", "My viewing summary")}
-        {toggle("popular", "Popular titles")}
+        {toggle("movies", "New movies", emailsOff)}
+        {toggle("episodes", "New episodes", emailsOff)}
+        {toggle("personal", "My viewing summary", newsletterOff)}
+        {toggle("popular", "Popular titles", newsletterOff)}
         <p className="text-muted-foreground text-sm">
           {tx(
             "Send times and newsletter design are set by the administrator. You can unsubscribe at any time.",
