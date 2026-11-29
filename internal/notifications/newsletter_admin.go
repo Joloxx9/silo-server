@@ -250,7 +250,8 @@ func (s *System) NewsletterTestSend(ctx context.Context, t NewsletterTest) (News
 }
 
 // notificationEmailTest builds one profile's notification email from its
-// real notifications: the daily summary from the last day, or the instant
+// real notifications: the daily summary from the last day (or, on a quiet
+// day, the latest of the last month), or the instant
 // arrival email from the latest watchlist and request arrivals of the last
 // month. Like the newsletter test it changes no delivery state.
 func (s *System) notificationEmailTest(ctx context.Context, t NewsletterTest, send bool) (NewsletterTestResult, error) {
@@ -276,6 +277,16 @@ func (s *System) notificationEmailTest(ctx context.Context, t NewsletterTest, se
 		rows = arrivalRows(rows)
 		if len(rows) > 3 {
 			rows = rows[len(rows)-3:]
+		}
+	} else if len(rows) == 0 {
+		// A quiet day would leave nothing to look at, so the test falls back
+		// to the latest notifications of the last month.
+		rows, err = s.Deliveries.ListForProfileSince(ctx, tx, t.UserID, t.ProfileID, Cursor{CreatedAt: now.AddDate(0, -1, 0)}, time.Time{}, 500)
+		if err != nil {
+			return result, err
+		}
+		if len(rows) > 15 {
+			rows = rows[len(rows)-15:]
 		}
 	}
 	if len(rows) == 0 {
