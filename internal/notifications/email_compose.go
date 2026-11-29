@@ -118,7 +118,7 @@ func episodeCode(row DeliveryRow) string {
 
 // episodeLine renders one episode entry: "S02E03 — Title", degrading to
 // whichever part exists.
-func episodeLine(row DeliveryRow) string {
+func episodeLine(t emailText, row DeliveryRow) string {
 	code := episodeCode(row)
 	switch {
 	case code != "" && row.EpisodeTitle != "":
@@ -128,13 +128,13 @@ func episodeLine(row DeliveryRow) string {
 	case row.EpisodeTitle != "":
 		return row.EpisodeTitle
 	default:
-		return genericEpisodeTitle
+		return t.genericEpisode()
 	}
 }
 
 // requestLine renders one request-status entry. Fulfilled rows carry the
 // catalog title via the join; approved/declined rows carry it in the flags.
-func requestLine(row DeliveryRow) string {
+func requestLine(t emailText, row DeliveryRow) string {
 	flags := parseRequestFlags(row.ReasonFlags)
 	title := row.SeriesTitle
 	if title == "" {
@@ -142,27 +142,21 @@ func requestLine(row DeliveryRow) string {
 	}
 	switch row.Type {
 	case DeliveryTypeRequestApproved:
-		if title != "" {
-			return "Your request for " + title + " was approved"
-		}
-		return "Your media request was approved"
+		return t.requestApproved(title)
 	case DeliveryTypeRequestDeclined:
-		line := "Your media request was declined"
-		if title != "" {
-			line = "Your request for " + title + " was declined"
-		}
+		line := t.requestDeclined(title)
 		if flags.Reason != "" {
 			line += " — " + flags.Reason
 		}
 		return line
 	default:
 		if title != "" {
-			return title + " is now available"
+			return t.available(title)
 		}
 		if flags.Follower {
-			return followedTitleAvailable
+			return t.followedAvailable()
 		}
-		return "Your media request is now available"
+		return t.requestAvailable()
 	}
 }
 
@@ -177,21 +171,32 @@ func requestsAllFulfilled(items emailItems) bool {
 	return true
 }
 
+// othersAllWatchlist reports whether every non-episode, non-request row is a
+// watchlist arrival, which the Polish copy names as such.
+func othersAllWatchlist(items emailItems) bool {
+	for _, row := range items.others {
+		if row.Type != DeliveryTypeWatchlistAvailable {
+			return false
+		}
+	}
+	return len(items.others) > 0
+}
+
 // otherLine renders operational and unknown delivery types generically.
-func otherLine(row DeliveryRow) string {
+func otherLine(t emailText, row DeliveryRow) string {
 	switch row.Type {
 	case DeliveryTypeWebhookAutoDisabled:
-		return "A webhook stopped working — open notification settings to fix it"
+		return t.webhookStopped()
 	case DeliveryTypeWatchlistAvailable:
 		if row.SeriesTitle != "" {
-			return row.SeriesTitle + " is now available"
+			return t.available(row.SeriesTitle)
 		}
-		return watchlistTitleAvailable
+		return t.watchlistAvailable()
 	}
 	if row.Type == DeliveryTypePluginDestinationAutoDisabled {
-		return "A notification destination stopped working — open notification settings to fix it"
+		return t.destinationStopped()
 	}
-	return genericNotificationTitle
+	return t.genericNotification()
 }
 
 // countPart pluralizes "3 new episodes" style subject fragments.
@@ -203,39 +208,39 @@ func countPart(count int, singular, plural string) string {
 }
 
 // emailSubject builds the subject line from the collated items.
-func emailSubject(mode string, items emailItems) string {
+func emailSubject(t emailText, mode string, items emailItems) string {
 	parts := make([]string, 0, 3)
 	if items.episodes > 0 {
-		parts = append(parts, countPart(items.episodes, "new episode", "new episodes"))
+		parts = append(parts, t.episodes(items.episodes))
 	}
 	if len(items.requests) > 0 {
-		singular, plural := "request update", "request updates"
-		if requestsAllFulfilled(items) {
-			singular, plural = "request ready", "requests ready"
-		}
-		parts = append(parts, countPart(len(items.requests), singular, plural))
+		parts = append(parts, t.requests(len(items.requests), requestsAllFulfilled(items)))
 	}
 	if len(items.others) > 0 {
-		parts = append(parts, countPart(len(items.others), "update", "updates"))
+		parts = append(parts, t.others(len(items.others), othersAllWatchlist(items)))
 	}
 	summary := strings.Join(parts, ", ")
 
 	if mode == EmailModeDailyDigest {
-		return "Silo daily digest: " + summary
+		return t.digestSubject(summary)
 	}
 	if items.episodes == 1 && len(items.requests) == 0 && len(items.others) == 0 {
 		row := items.series[0].episodes[0]
-		subject := genericEpisodeTitle
+		series := ""
 		if items.series[0].title != untitledSeriesGroup {
-			subject += " of " + items.series[0].title
+			series = items.series[0].title
 		}
-		if line := episodeLine(row); line != genericEpisodeTitle {
-			subject += ": " + line
+		line := episodeLine(t, row)
+		if line == t.genericEpisode() {
+			line = ""
 		}
-		return subject
+		return t.episodeSubject(series, line)
 	}
 	if items.episodes == 0 && len(items.requests) == 1 && len(items.others) == 0 {
-		return requestLine(items.requests[0])
+		return requestLine(t, items.requests[0])
+	}
+	if t.polish && items.episodes == 0 && len(items.requests) == 0 && len(items.others) == 1 {
+		return otherLine(t, items.others[0])
 	}
 	return "Silo: " + summary
 }
@@ -261,12 +266,15 @@ type emailComposeOptions struct {
 	// UnsubscribeURL is the tokenized one-click unsubscribe link; empty
 	// renders without one.
 	UnsubscribeURL string
+	// Polish renders the fork's Polish copy instead of upstream's English.
+	Polish bool
 }
 
 // composeNotificationEmail renders one email (text + HTML) for the given
 // delivery rows.
 func composeNotificationEmail(mode string, rows []DeliveryRow, opts emailComposeOptions) emailContent {
 	baseURL := opts.BaseURL
+	t := emailText{polish: opts.Polish}
 	items := collateEmailItems(rows)
 
 	var text strings.Builder
@@ -322,7 +330,11 @@ func composeNotificationEmail(mode string, rows []DeliveryRow, opts emailCompose
 		if rendered >= emailMaxItemsRendered {
 			break
 		}
-		writeHeading(group.title, itemURL(baseURL, group.seriesID))
+		title := group.title
+		if title == untitledSeriesGroup {
+			title = t.untitledSeries()
+		}
+		writeHeading(title, itemURL(baseURL, group.seriesID))
 		openList()
 		for _, row := range group.episodes {
 			episodeID := ""
@@ -332,86 +344,69 @@ func composeNotificationEmail(mode string, rows []DeliveryRow, opts emailCompose
 			code := episodeCode(row)
 			label := row.EpisodeTitle
 			if code == "" && label == "" {
-				label = genericEpisodeTitle
+				label = t.genericEpisode()
 			}
-			writeItem(episodeLine(row), code, label, itemURL(baseURL, episodeID))
+			writeItem(episodeLine(t, row), code, label, itemURL(baseURL, episodeID))
 		}
 		closeList()
 	}
 	if len(items.requests) > 0 && rendered < emailMaxItemsRendered {
-		heading := "Request updates"
-		if requestsAllFulfilled(items) {
-			heading = "Requests ready"
-		}
-		writeHeading(heading, "")
+		writeHeading(t.requestsHeading(requestsAllFulfilled(items)), "")
 		openList()
 		for _, row := range items.requests {
 			seriesID := ""
 			if row.SeriesID != nil {
 				seriesID = *row.SeriesID
 			}
-			writeItem(requestLine(row), "", requestLine(row), itemURL(baseURL, seriesID))
+			writeItem(requestLine(t, row), "", requestLine(t, row), itemURL(baseURL, seriesID))
 		}
 		closeList()
 	}
 	if len(items.others) > 0 && rendered < emailMaxItemsRendered {
-		writeHeading("Other updates", "")
+		writeHeading(t.othersHeading(othersAllWatchlist(items)), "")
 		openList()
 		for _, row := range items.others {
-			writeItem(otherLine(row), "", otherLine(row), "")
+			seriesID := ""
+			if t.polish && row.Type == DeliveryTypeWatchlistAvailable && row.SeriesID != nil {
+				seriesID = *row.SeriesID
+			}
+			writeItem(otherLine(t, row), "", otherLine(t, row), itemURL(baseURL, seriesID))
 		}
 		closeList()
 	}
 	if remainder := total - emailMaxItemsRendered; remainder > 0 {
-		more := fmt.Sprintf("…and %d more in your Silo inbox.", remainder)
+		more := t.more(remainder)
 		text.WriteString(more + "\n")
 		body.WriteString(fmt.Sprintf(`<p style="margin:14px 0 0;font:400 13px/1.5 %s;color:%s;">%s</p>`,
 			mail.EmailFont, mail.EmailColorMuted, html.EscapeString(more)))
 	}
 
-	forProfile := ""
-	if opts.ProfileName != "" {
-		forProfile = " for " + opts.ProfileName
-	}
-	intro := fmt.Sprintf("New in your library%s:", forProfile)
-	if mode == EmailModeDailyDigest {
-		intro = fmt.Sprintf("Here's what's new%s since the last digest:", forProfile)
-	}
-	subjectFor := ""
-	if opts.ProfileName != "" {
-		subjectFor = " (for " + opts.ProfileName + ")"
-	}
-
-	profileLabel := "this profile"
-	if opts.ProfileName != "" {
-		profileLabel = "the profile “" + opts.ProfileName + "”"
-	}
-	footer := fmt.Sprintf("You're receiving this because email notifications are enabled for"+
-		" %s on your Silo account. Manage them in Settings → Notifications.", profileLabel)
+	intro := t.intro(opts.ProfileName, mode == EmailModeDailyDigest)
+	footer := t.footer(opts.ProfileName)
 	footerHTML := html.EscapeString(footer)
 	if baseURL != "" {
 		settingsURL := html.EscapeString(baseURL + "/settings/notifications")
 		footerHTML = strings.Replace(footerHTML,
-			"Settings → Notifications",
-			fmt.Sprintf(`<a href="%s" style="color:%s;">Settings → Notifications</a>`,
-				settingsURL, mail.EmailColorMuted), 1)
+			html.EscapeString(t.settingsLabel()),
+			fmt.Sprintf(`<a href="%s" style="color:%s;">%s</a>`,
+				settingsURL, mail.EmailColorMuted, html.EscapeString(t.settingsLabel())), 1)
 	}
 	if opts.UnsubscribeURL != "" {
-		footer += " To stop these emails, open: " + opts.UnsubscribeURL
-		footerHTML += fmt.Sprintf(` <a href="%s" style="color:%s;">Unsubscribe</a>`,
-			html.EscapeString(opts.UnsubscribeURL), mail.EmailColorMuted)
+		footer += t.unsubscribeText(opts.UnsubscribeURL)
+		footerHTML += fmt.Sprintf(` <a href="%s" style="color:%s;">%s</a>`,
+			html.EscapeString(opts.UnsubscribeURL), mail.EmailColorMuted, html.EscapeString(t.unsubscribeLabel()))
 	}
 
 	htmlBody := mail.RenderLayout(mail.LayoutOptions{
 		Brand:      opts.Brand,
-		Preheader:  emailPreheader(items),
-		Title:      strings.TrimSuffix(intro, ":"),
+		Preheader:  emailPreheader(t, items),
+		Title:      trimColon(intro),
 		BodyHTML:   body.String(),
 		FooterHTML: footerHTML,
 	})
 
 	return emailContent{
-		Subject: emailSubject(mode, items) + subjectFor,
+		Subject: emailSubject(t, mode, items) + t.subjectFor(opts.ProfileName),
 		Text:    intro + "\n\n" + text.String() + "\n" + footer + "\n",
 		HTML:    htmlBody,
 	}
@@ -419,19 +414,19 @@ func composeNotificationEmail(mode string, rows []DeliveryRow, opts emailCompose
 
 // emailPreheader picks the inbox-preview snippet: the first item, the same
 // way a notification banner would lead with it.
-func emailPreheader(items emailItems) string {
+func emailPreheader(t emailText, items emailItems) string {
 	if len(items.series) > 0 && len(items.series[0].episodes) > 0 {
-		line := episodeLine(items.series[0].episodes[0])
+		line := episodeLine(t, items.series[0].episodes[0])
 		if title := items.series[0].title; title != untitledSeriesGroup {
 			return title + " · " + line
 		}
 		return line
 	}
 	if len(items.requests) > 0 {
-		return requestLine(items.requests[0])
+		return requestLine(t, items.requests[0])
 	}
 	if len(items.others) > 0 {
-		return otherLine(items.others[0])
+		return otherLine(t, items.others[0])
 	}
 	return ""
 }

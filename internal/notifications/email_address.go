@@ -101,36 +101,37 @@ func (s *System) UnsubscribeEmailChannel(ctx context.Context, token, channel str
 	return s.EmailPrefs.UnsubscribeChannelByToken(ctx, token, channel)
 }
 
-// composeVerificationEmail renders the address-confirmation message.
+// composeVerificationEmail renders the address-confirmation message, in
+// Polish like the fork's other notification email.
 func composeVerificationEmail(brand mail.Brand, profileName, verifyURL string) emailContent {
-	who := "your profile"
+	who := "Twojego profilu"
 	if profileName != "" {
-		who = "the profile “" + profileName + "”"
+		who = "profilu „" + profileName + "”"
 	}
-	expiry := "The link expires in 24 hours. If you didn't request this, ignore this email — " +
-		"nothing will be sent to this address."
+	expiry := "Link wygasa po 24 godzinach. Jeśli to nie Ty, zignoruj tę wiadomość — " +
+		"na ten adres nic nie zostanie wysłane."
 	text := fmt.Sprintf(
-		"This address was entered as the notification destination for %s on a Silo server.\n\n"+
-			"To confirm and start receiving notifications here, open this link:\n\n  %s\n\n"+
+		"Ten adres podano jako adres powiadomień %s na serwerze Silo.\n\n"+
+			"Żeby go potwierdzić i zacząć dostawać tu powiadomienia, otwórz ten link:\n\n  %s\n\n"+
 			"%s\n", who, verifyURL, expiry)
 
 	var body strings.Builder
 	body.WriteString(mail.EmailParagraph(fmt.Sprintf(
-		"This address was entered as the notification destination for %s on a Silo server.", who)))
-	body.WriteString(mail.EmailParagraph("To confirm and start receiving notifications here:"))
-	body.WriteString(mail.EmailButton(brand, "Confirm this address", verifyURL))
+		"Ten adres podano jako adres powiadomień %s na serwerze Silo.", who)))
+	body.WriteString(mail.EmailParagraph("Żeby go potwierdzić i zacząć dostawać tu powiadomienia:"))
+	body.WriteString(mail.EmailButton(brand, "Potwierdź ten adres", verifyURL))
 	body.WriteString(fmt.Sprintf(
-		`<p style="margin:20px 0 0;font:400 12px/1.7 %s;color:%s;">Or paste this link into your browser:<br>`+
+		`<p style="margin:20px 0 0;font:400 12px/1.7 %s;color:%s;">Albo wklej ten link do przeglądarki:<br>`+
 			`<span style="font:400 12px/1.7 %s;word-break:break-all;">%s</span></p>`,
 		mail.EmailFont, mail.EmailColorMuted, mail.EmailFontMono, html.EscapeString(verifyURL)))
 
 	return emailContent{
-		Subject: "Confirm your Silo notification address",
+		Subject: "Potwierdź adres powiadomień Silo",
 		Text:    text,
 		HTML: mail.RenderLayout(mail.LayoutOptions{
 			Brand:      brand,
-			Preheader:  "Confirm this address to start receiving Silo notifications.",
-			Title:      "Confirm your notification address",
+			Preheader:  "Potwierdź ten adres, żeby dostawać powiadomienia z Silo.",
+			Title:      "Potwierdź adres powiadomień",
 			BodyHTML:   body.String(),
 			FooterHTML: html.EscapeString(expiry),
 		}),

@@ -4,6 +4,32 @@ import { useAppLanguage } from "@/i18n/hooks";
 // their Polish text lives here, keyed by the English source. Other languages
 // show English.
 const polish: Record<string, string> = {
+  "Watchlist and requests": "Watchlista i prośby",
+  Nothing: "Nic",
+  "There is nothing to put in this email yet, so no email.":
+    "Na razie nie ma czego umieścić w tym e-mailu, więc nic nie wysłano.",
+  "Builds the email one profile would get, from real titles and that profile's watchlist, requests, notifications and history. The newsletter covers the last week, the daily summary the last day, and the watchlist and request email the latest arrivals of the last month. Sending a test does not change anyone's schedule.":
+    "Buduje e-mail, który dostałby wybrany profil, z prawdziwych tytułów oraz jego watchlisty, próśb, powiadomień i historii. Newsletter obejmuje ostatni tydzień, dzienne podsumowanie ostatni dzień, a e-mail o watchliście i prośbach najnowsze tytuły z ostatniego miesiąca. Test nie zmienia niczyjego harmonogramu.",
+  "Every profile on the server and what it gets by email. Give a profile an email address here, for example a household profile that never signs in. Email choices can be changed once a profile has an address. Child profiles cannot receive email.":
+    "Wszystkie profile na serwerze i to, co dostają e-mailem. Tutaj możesz nadać profilowi adres e-mail, np. profilowi domowemu, który sam się nie loguje. Wybory można zmieniać, gdy profil ma już adres. Profile dziecięce nie mogą dostawać e-maili.",
+  "Enter an email address and save it to choose what the profile gets.":
+    "Wpisz adres e-mail i zapisz go, żeby wybrać, co profil ma dostawać.",
+  Emails: "E-maile",
+  "Email address": "Adres e-mail",
+  "The newsletter and email notifications are sent here.":
+    "Na ten adres przychodzą newsletter i powiadomienia e-mail.",
+  "Sent to your verified notification email address below. Only titles available to this profile are included.":
+    "Wysyłane na zweryfikowany adres e-mail do powiadomień (poniżej). Uwzględniane są tylko tytuły dostępne dla tego profilu.",
+  "Add and verify an email address below to turn these on.":
+    "Dodaj i zweryfikuj adres e-mail poniżej, żeby to włączyć.",
+  "New movies and episodes from the week, with your viewing summary.":
+    "Nowe filmy i odcinki z całego tygodnia, z podsumowaniem Twojego oglądania.",
+  "When a title from your watchlist or request arrives":
+    "Gdy pojawi się tytuł z watchlisty lub z Twojej prośby",
+  "An email right away when it reaches the library.":
+    "E-mail od razu, gdy tytuł trafi do biblioteki.",
+  "Everything from your notifications in one email, around {hour}:00 server time.":
+    "Wszystko z Twoich powiadomień w jednym e-mailu, około {hour}:00 czasu serwera.",
   "Enable the newsletter": "Włącz newsletter",
   "Delivery limits": "Limity wysyłki",
   "A weekly email with new movies and episodes and your viewing summary, sent to your verified notification email address below. Only titles available to this profile are included.":

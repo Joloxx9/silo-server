@@ -7,6 +7,7 @@ import {
   requireNotificationAuthority,
 } from "@/api/v2/notifications";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNewsletterText } from "@/lib/newsletterText";
@@ -16,8 +17,9 @@ type Authority = ReturnType<typeof captureNotificationAuthority>;
 
 const selectClass = "bg-background h-9 rounded border px-2 text-sm";
 
-// NewsletterRecipients lists the profiles with a verified address and sends a
-// test newsletter built from one profile's real catalog access and history.
+// NewsletterRecipients lists every profile with its email choices, which the
+// admin can change, and sends a test of each email built from one profile's
+// real catalog access, notifications and history.
 export function NewsletterRecipients({
   config,
   authority,
@@ -37,6 +39,7 @@ export function NewsletterRecipients({
   const [email, setEmail] = useState("");
   const [html, setHtml] = useState<string>();
   const [width, setWidth] = useState(680);
+  const [kind, setKind] = useState<"weekly" | "digest" | "arrivals">("weekly");
   const run = useMutation({
     mutationFn: async (send: boolean) => {
       requireNotificationAuthority(authority);
@@ -44,7 +47,7 @@ export function NewsletterRecipients({
       const result = await v2("POST /api/v2/admin/notifications/newsletter/test", {
         body: {
           settings: config,
-          mode: "weekly",
+          mode: kind,
           ...(target ? { user_id: Number(user), profile_id: profile.join(":") } : {}),
           ...(send ? { email: email.trim() } : {}),
         },
@@ -57,7 +60,7 @@ export function NewsletterRecipients({
     onSuccess: (result) => {
       if (result.empty) {
         setHtml(undefined);
-        toast.info(tx("Nothing arrived in this window and there is no recap, so no email."));
+        toast.info(tx("There is nothing to put in this email yet, so no email."));
         return;
       }
       setHtml(result.html);
@@ -72,10 +75,24 @@ export function NewsletterRecipients({
         <summary className="cursor-pointer font-medium">{tx("Send a test email")}</summary>
         <p className="text-muted-foreground my-3 text-sm">
           {tx(
-            "Builds the newsletter one profile would get for the last day or week, from real titles, artwork and that profile's watchlist and history, using the settings on this page even before you save them. Sending a test does not change anyone's schedule.",
+            "Builds the email one profile would get, from real titles and that profile's watchlist, requests, notifications and history. The newsletter covers the last week, the daily summary the last day, and the watchlist and request email the latest arrivals of the last month. Sending a test does not change anyone's schedule.",
           )}
         </p>
         <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-sm">
+            {tx("Email type")}
+            <select
+              className={selectClass}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as typeof kind)}
+            >
+              <option value="weekly">{tx("Weekly newsletter")}</option>
+              <option value="arrivals">
+                {tx("When a title from your watchlist or request arrives")}
+              </option>
+              <option value="digest">{tx("Daily summary")}</option>
+            </select>
+          </label>
           <label className="flex flex-col gap-1 text-sm">
             {tx("Build it for")}
             <select
@@ -151,14 +168,15 @@ export function NewsletterRecipients({
         </summary>
         <p className="text-muted-foreground my-3 text-sm">
           {tx(
-            "Every profile on the server. Give a profile an email address here, for example a household profile that never signs in, and turn its weekly newsletter on. Child profiles cannot receive email.",
+            "Every profile on the server and what it gets by email. Give a profile an email address here, for example a household profile that never signs in. Email choices can be changed once a profile has an address. Child profiles cannot receive email.",
           )}
         </p>
         {recipients.isError && <p role="alert">{tx("Could not load recipients.")}</p>}
         <div className="space-y-2">
           {items.map((r) => (
             <RecipientRow
-              key={`${r.user_id}:${r.profile_id}`}
+              // Remount after a save so the row starts from the saved choices.
+              key={`${r.user_id}:${r.profile_id}:${r.email}:${r.newsletter}:${r.email_mode}`}
               recipient={r}
               authority={authority}
               onSaved={() => void recipients.refetch()}
@@ -185,14 +203,41 @@ function RecipientRow({
   // The primary profile is offered the account's own address; it is saved
   // only when the admin presses Save.
   const [email, setEmail] = useState(r.email || (r.is_primary ? r.account_email : ""));
-  const [newsletter, setNewsletter] = useState(r.newsletter);
-  const dirty = email.trim() !== r.email || newsletter !== r.newsletter;
+  const savedInstant = r.email_mode === "per_episode" || r.email_mode === "per_episode_and_digest";
+  const savedDigest = r.email_mode === "daily_digest" || r.email_mode === "per_episode_and_digest";
+  const [newsletter, setNewsletter] = useState(r.newsletter !== "off");
+  const [instant, setInstant] = useState(savedInstant);
+  const [digest, setDigest] = useState(savedDigest);
+  const dirty =
+    email.trim() !== r.email ||
+    newsletter !== (r.newsletter !== "off") ||
+    instant !== savedInstant ||
+    digest !== savedDigest;
   const save = useMutation({
     mutationFn: async () => {
       requireNotificationAuthority(authority);
+      // A profile's first address starts with the defaults: the newsletter
+      // and the watchlist and request email on, the daily summary off.
+      const first = !r.email;
+      const on = {
+        newsletter: first || newsletter,
+        instant: first || instant,
+        digest: !first && digest,
+      };
       await v2("PUT /api/v2/admin/notifications/newsletter/recipients/{user_id}/{profile_id}", {
         path: { user_id: r.user_id, profile_id: r.profile_id },
-        body: { email: email.trim(), newsletter: newsletter === "weekly" ? "weekly" : "off" },
+        body: {
+          email: email.trim(),
+          newsletter: on.newsletter ? "weekly" : "off",
+          email_mode:
+            on.instant && on.digest
+              ? "per_episode_and_digest"
+              : on.instant
+                ? "per_episode"
+                : on.digest
+                  ? "daily_digest"
+                  : "off",
+        },
         profileContext: authority,
         retryAuthentication: false,
       });
@@ -204,14 +249,29 @@ function RecipientRow({
     },
     onError: (e) => toast.error(e.message),
   });
-  const noEmail = !email.trim() || r.is_child;
+  // Choices apply to a saved address only; a new one is saved with defaults.
+  const noEmail = !r.email || r.is_child;
+  const choice = (label: string, checked: boolean, set: (value: boolean) => void) => (
+    <label className="flex items-center justify-between gap-4 text-sm">
+      <span className={noEmail ? "text-muted-foreground" : undefined}>{tx(label)}</span>
+      <Switch checked={checked && !noEmail} disabled={noEmail} onCheckedChange={set} />
+    </label>
+  );
   const [open, setOpen] = useState(
     () => rememberedOpen(r) ?? ((!!r.email || r.is_primary) && !r.is_child),
   );
   const summary = r.is_child
     ? tx("Child profile")
     : r.email
-      ? `${r.email} · ${tx("Newsletter")}: ${tx(r.newsletter)}`
+      ? `${r.email} · ${
+          [
+            r.newsletter !== "off" && tx("Newsletter"),
+            savedInstant && tx("Watchlist and requests"),
+            savedDigest && tx("Daily summary"),
+          ]
+            .filter(Boolean)
+            .join(", ") || tx("Nothing")
+        }`
       : tx("No address");
   return (
     <details
@@ -243,21 +303,14 @@ function RecipientRow({
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {tx("Newsletter")}
-          <select
-            className={selectClass}
-            value={noEmail ? "off" : newsletter}
-            disabled={noEmail}
-            onChange={(e) => setNewsletter(e.target.value as Recipient["newsletter"])}
-          >
-            <option value="off">{tx("off")}</option>
-            <option value="weekly">{tx("weekly")}</option>
-          </select>
-        </label>
         <Button disabled={!dirty || save.isPending || r.is_child} onClick={() => save.mutate()}>
           {tx("Save")}
         </Button>
+      </div>
+      <div className="mt-3 space-y-2">
+        {choice("Weekly newsletter", newsletter, setNewsletter)}
+        {choice("When a title from your watchlist or request arrives", instant, setInstant)}
+        {choice("Daily summary", digest, setDigest)}
       </div>
       {r.is_child ? (
         <p className="text-muted-foreground mt-2 text-xs">
@@ -266,7 +319,7 @@ function RecipientRow({
       ) : (
         !email.trim() && (
           <p className="text-muted-foreground mt-2 text-xs">
-            {tx("Enter an email address to turn on the newsletter.")}
+            {tx("Enter an email address and save it to choose what the profile gets.")}
           </p>
         )
       )}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/newsletter"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // DeliveryPreferences separates device push from opt-in email broadcasts.
@@ -216,4 +217,24 @@ func newsletterQuiet(now time.Time, c newsletter.Settings) bool {
 		return hour >= d.QuietStart || hour < d.QuietEnd
 	}
 	return hour >= d.QuietStart && hour < d.QuietEnd
+}
+
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// applyNewAddressDefaults turns on the fork's default email for a profile
+// that just got its first verified address: the weekly newsletter and the
+// instant email when a watchlisted or requested title arrives. The daily
+// summary stays off until the profile turns it on.
+func applyNewAddressDefaults(ctx context.Context, q execer, userID int, profileID string) error {
+	if _, err := q.Exec(ctx, `UPDATE notification_email_prefs SET mode='per_episode',watermark_created_at=now(),watermark_id='',
+ last_attempt_at=NULL,consecutive_failures=0,updated_at=now() WHERE user_id=$1 AND profile_id=$2 AND mode='off'`, userID, profileID); err != nil {
+		return fmt.Errorf("default email mode: %w", err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO notification_delivery_preferences(user_id,profile_id,preferences) VALUES($1,$2,'{"newsletter":"weekly"}'::jsonb)
+ ON CONFLICT(user_id,profile_id) DO UPDATE SET preferences=notification_delivery_preferences.preferences||'{"newsletter":"weekly"}'::jsonb`, userID, profileID); err != nil {
+		return fmt.Errorf("default newsletter: %w", err)
+	}
+	return nil
 }

@@ -79,6 +79,14 @@ func (c *emailChannel) markFailure(ctx context.Context, tx pgx.Tx, key profileKe
 // destination is re-read under the claim so a mid-pass address removal fails
 // cleanly instead of sending to a stale recipient.
 func (c *emailChannel) send(ctx context.Context, tx pgx.Tx, key profileKey, mode string, rows []DeliveryRow) (sendErr error) {
+	if mode == ChannelModePerEpisode {
+		// The fork's instant email covers only arrivals the profile waited
+		// for; everything else waits for the daily summary. With nothing left
+		// the engine still advances the watermark past the skipped rows.
+		if rows = arrivalRows(rows); len(rows) == 0 {
+			return nil
+		}
+	}
 	ctx, finishObservation := telemetry.StartDependency(ctx, "notifications", "worker", "email")
 	defer func() { finishObservation(deliveryObservationError(ctx, sendErr == nil)) }()
 	email, unsubscribeToken, err := c.prefs.destinationForSend(ctx, tx, key)
@@ -105,6 +113,7 @@ func (c *emailChannel) send(ctx context.Context, tx pgx.Tx, key profileKey, mode
 		Brand:          c.brand.Load(ctx),
 		BaseURL:        baseURL,
 		UnsubscribeURL: emailUnsubscribeURL(baseURL, unsubscribeToken),
+		Polish:         true,
 	}
 	if c.profileName != nil {
 		opts.ProfileName = c.profileName(ctx, key.userID, key.profileID)
@@ -130,6 +139,18 @@ func (c *emailChannel) send(ctx context.Context, tx pgx.Tx, key profileKey, mode
 		return fmt.Errorf("smtp not configured: %w", errChannelUnavailable)
 	}
 	return err
+}
+
+// arrivalRows keeps the rows the fork's instant email reports: a watchlisted
+// title or a requested title that reached the library.
+func arrivalRows(rows []DeliveryRow) []DeliveryRow {
+	out := rows[:0:0]
+	for _, row := range rows {
+		if row.Type == DeliveryTypeWatchlistAvailable || row.Type == DeliveryTypeRequestFulfilled {
+			out = append(out, row)
+		}
+	}
+	return out
 }
 
 // emailUnsubscribeURL builds the tokenized unsubscribe link; empty when no

@@ -1,4 +1,5 @@
 import { DeliveryPreferencesSection } from "./DeliveryPreferencesSection";
+import { useNewsletterText } from "@/lib/newsletterText";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import {
   notificationScope,
@@ -65,7 +66,6 @@ import {
   useRequestEmailNotificationAddress,
   useUnlinkDiscord,
   useUpdateDiscordNotificationPreferences,
-  useUpdateEmailNotificationPreferences,
   useUpdateNotificationPreferences,
 } from "@/hooks/queries/notifications";
 import {
@@ -337,69 +337,33 @@ function EmailDestinationRow({ prefs }: { prefs: NotificationEmailPreferences })
   );
 }
 
+// Fork: the email choices live with the newsletter in
+// DeliveryPreferencesSection; this section keeps only the verified address
+// they are sent to.
 function EmailSection() {
-  const t = useT();
+  const tx = useNewsletterText();
   const capability = useNotificationCapability();
-  const emailCap = capability.data?.email;
-  const available = emailCap?.available ?? false;
+  const available = capability.data?.email?.available ?? false;
   const { data: prefs, isLoading } = useEmailNotificationPreferences(available);
-  const updatePrefs = useUpdateEmailNotificationPreferences();
 
   if (!available) {
     return null;
   }
 
-  const mode = prefs?.mode ?? "off";
-  const enabled = mode !== "off";
-  const allowPerEpisode = emailCap?.modes.includes("per_episode") ?? false;
-  const digestHour = String(emailCap?.digest_hour ?? 8).padStart(2, "0");
-
   if (isLoading || !prefs) {
     return (
-      <SettingsGroup title={t("web.settings.notifications.email.title")}>
+      <SettingsGroup title={tx("Email address")}>
         <Skeleton className="h-16 w-full" />
       </SettingsGroup>
     );
   }
 
-  const hasAddress = prefs.custom_email !== "";
-
   return (
     <SettingsGroup
-      title={t("web.settings.notifications.email.title")}
-      description={t("web.settings.notifications.email.description")}
+      title={tx("Email address")}
+      description={tx("The newsletter and email notifications are sent here.")}
     >
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-sm font-medium">{t("web.settings.notifications.email.enable")}</div>
-          <div className="text-muted-foreground text-xs">
-            {t("web.settings.notifications.email.enableHint")}
-          </div>
-        </div>
-        <Switch
-          checked={enabled}
-          disabled={updatePrefs.isPending || (!enabled && !hasAddress)}
-          onCheckedChange={(checked) =>
-            updatePrefs.mutate({ mode: checked ? "daily_digest" : "off" })
-          }
-        />
-      </div>
       <EmailDestinationRow prefs={prefs} />
-      {enabled && (
-        <ChannelFrequencyRow
-          mode={mode}
-          allowPerEpisode={allowPerEpisode}
-          digestHour={digestHour}
-          isPending={updatePrefs.isPending}
-          perEpisodeHint={t("web.settings.notifications.email.perEpisodeHint")}
-          onChange={(value) => updatePrefs.mutate({ mode: value })}
-        />
-      )}
-      {enabled && mode !== "daily_digest" && !allowPerEpisode && (
-        <div className="text-xs text-amber-500">
-          {t("web.settings.notifications.email.perEpisodeDisabled")}
-        </div>
-      )}
     </SettingsGroup>
   );
 }

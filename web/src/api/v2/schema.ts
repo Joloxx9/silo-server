@@ -33097,6 +33097,11 @@ export interface components {
     NewsletterRecipientInputBody: {
       /** @description Address the admin vouches for; stored as verified. Empty removes it and stops email. */
       email: string;
+      /**
+       * @description Notification email mode; omitted keeps the current one.
+       * @enum {string}
+       */
+      email_mode?: "off" | "per_episode" | "daily_digest" | "per_episode_and_digest";
       /** @enum {string} */
       newsletter: "off" | "weekly";
     };
@@ -33111,6 +33116,11 @@ export interface components {
       alerts: "off" | "instant" | "daily";
       /** @description Verified address; empty when the profile has none. */
       email: string;
+      /**
+       * @description Notification email: per_episode sends an email when a watchlisted or requested title arrives, daily_digest the daily summary, per_episode_and_digest both.
+       * @enum {string}
+       */
+      email_mode: "off" | "per_episode" | "daily_digest" | "per_episode_and_digest";
       is_child: boolean;
       is_primary: boolean;
       /**
@@ -33149,10 +33159,10 @@ export interface components {
       /** @description Send the test here. Empty renders the email without sending it. */
       email?: string;
       /**
-       * @description weekly builds the newsletter for the last week; daily builds the daily new-release alert summary for the last day.
+       * @description weekly builds the newsletter for the last week; digest the daily notification summary from the last day; arrivals the instant email for the latest watchlist and request arrivals. daily is retired and builds the newsletter.
        * @enum {string}
        */
-      mode: "daily" | "weekly";
+      mode: "daily" | "weekly" | "digest" | "arrivals";
       /** @description Profile whose catalog access and history the newsletter uses; defaults to the caller's profile. */
       profile_id?: string;
       settings: components["schemas"]["NewsletterAdminSettings"];

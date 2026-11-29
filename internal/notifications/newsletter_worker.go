@@ -216,6 +216,11 @@ func (s *System) sendNewsletter(ctx context.Context, k profileKey, c NewsletterS
 			oldest = now.AddDate(0, 0, -1)
 		}
 	}
+	// The first newsletter covers the whole week, not only the time since the
+	// profile turned it on.
+	if channel == "newsletter" && newsLast == nil {
+		since = oldest
+	}
 	if until.Before(since) {
 		return tx.Commit(ctx)
 	}

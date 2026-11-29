@@ -46422,6 +46422,16 @@
             "description": "Address the admin vouches for; stored as verified. Empty removes it and stops email.",
             "type": "string"
           },
+          "email_mode": {
+            "description": "Notification email mode; omitted keeps the current one.",
+            "enum": [
+              "off",
+              "per_episode",
+              "daily_digest",
+              "per_episode_and_digest"
+            ],
+            "type": "string"
+          },
           "newsletter": {
             "enum": [
               "off",
@@ -46456,6 +46466,16 @@
           },
           "email": {
             "description": "Verified address; empty when the profile has none.",
+            "type": "string"
+          },
+          "email_mode": {
+            "description": "Notification email: per_episode sends an email when a watchlisted or requested title arrives, daily_digest the daily summary, per_episode_and_digest both.",
+            "enum": [
+              "off",
+              "per_episode",
+              "daily_digest",
+              "per_episode_and_digest"
+            ],
             "type": "string"
           },
           "is_child": {
@@ -46502,6 +46522,7 @@
           "is_primary",
           "account_email",
           "email",
+          "email_mode",
           "newsletter",
           "alerts",
           "last_sent_at"
@@ -46593,10 +46614,12 @@
             "type": "string"
           },
           "mode": {
-            "description": "weekly builds the newsletter for the last week; daily builds the daily new-release alert summary for the last day.",
+            "description": "weekly builds the newsletter for the last week; digest the daily notification summary from the last day; arrivals the instant email for the latest watchlist and request arrivals. daily is retired and builds the newsletter.",
             "enum": [
               "daily",
-              "weekly"
+              "weekly",
+              "digest",
+              "arrivals"
             ],
             "type": "string"
           },

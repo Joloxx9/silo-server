@@ -184,17 +184,17 @@ func (r *EmailPrefsRepository) ConsumeVerifyToken(ctx context.Context, tokenHash
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var profileID, pendingEmail string
+	var profileID, pendingEmail, previousEmail string
 	var userID int
 	err = tx.QueryRow(ctx, `
-		SELECT profile_id, user_id, pending_email
+		SELECT profile_id, user_id, pending_email, custom_email
 		FROM notification_email_prefs
 		WHERE pending_token_hash = $1 AND pending_token_hash <> ''
 		  AND pending_email <> ''
 		  AND (pending_expires_at IS NULL OR pending_expires_at > now())
 		FOR UPDATE`,
 		tokenHash,
-	).Scan(&profileID, &userID, &pendingEmail)
+	).Scan(&profileID, &userID, &pendingEmail, &previousEmail)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return EmailVerifyInvalid, nil
 	}
@@ -245,6 +245,11 @@ func (r *EmailPrefsRepository) ConsumeVerifyToken(ctx context.Context, tokenHash
 	}
 	if err != nil {
 		return EmailVerifyInvalid, fmt.Errorf("consume verify token: %w", err)
+	}
+	if previousEmail == "" {
+		if err := applyNewAddressDefaults(ctx, tx, userID, profileID); err != nil {
+			return EmailVerifyInvalid, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return EmailVerifyInvalid, err

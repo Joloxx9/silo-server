@@ -40,7 +40,7 @@ type NewsletterPreviewOutput struct {
 type newsletterAdminService interface {
 	NewsletterRecipients(context.Context) ([]notifications.NewsletterRecipient, error)
 	NewsletterTestSend(context.Context, notifications.NewsletterTest) (notifications.NewsletterTestResult, error)
-	SetNewsletterRecipient(ctx context.Context, userID int, profileID, address, newsletter string) error
+	SetNewsletterRecipient(ctx context.Context, userID int, profileID, address, newsletter, emailMode string) error
 }
 type NewsletterRecipientView struct {
 	UserID       int             `json:"user_id"`
@@ -53,6 +53,7 @@ type NewsletterRecipientView struct {
 	Email        string          `json:"email" doc:"Verified address; empty when the profile has none."`
 	Newsletter   string          `json:"newsletter" enum:"off,daily,weekly"`
 	Alerts       string          `json:"alerts" enum:"off,instant,daily"`
+	EmailMode    string          `json:"email_mode" enum:"off,per_episode,daily_digest,per_episode_and_digest" doc:"Notification email: per_episode sends an email when a watchlisted or requested title arrives, daily_digest the daily summary, per_episode_and_digest both."`
 	LastSentAt   NullableInstant `json:"last_sent_at"`
 }
 type NewsletterRecipientsOutput struct {
@@ -66,6 +67,7 @@ type NewsletterRecipientInput struct {
 	Body      struct {
 		Email      string `json:"email" doc:"Address the admin vouches for; stored as verified. Empty removes it and stops email."`
 		Newsletter string `json:"newsletter" enum:"off,weekly"`
+		EmailMode  string `json:"email_mode,omitempty" enum:"off,per_episode,daily_digest,per_episode_and_digest" doc:"Notification email mode; omitted keeps the current one."`
 	}
 }
 type NewsletterTestInput struct {
@@ -73,7 +75,7 @@ type NewsletterTestInput struct {
 		Settings  NewsletterAdminSettings `json:"settings"`
 		UserID    int                     `json:"user_id,omitempty" doc:"Account of the profile whose newsletter is built; defaults to the caller."`
 		ProfileID string                  `json:"profile_id,omitempty" doc:"Profile whose catalog access and history the newsletter uses; defaults to the caller's profile."`
-		Mode      string                  `json:"mode" enum:"daily,weekly" doc:"weekly builds the newsletter for the last week; daily builds the daily new-release alert summary for the last day."`
+		Mode      string                  `json:"mode" enum:"daily,weekly,digest,arrivals" doc:"weekly builds the newsletter for the last week; digest the daily notification summary from the last day; arrivals the instant email for the latest watchlist and request arrivals. daily is retired and builds the newsletter."`
 		Email     string                  `json:"email,omitempty" doc:"Send the test here. Empty renders the email without sending it."`
 	}
 }
@@ -295,7 +297,7 @@ func registerNotificationNewsletter(reg *Registry) {
 		out.Body.Items = make([]NewsletterRecipientView, 0, len(items))
 		for _, r := range items {
 			out.Body.Items = append(out.Body.Items, NewsletterRecipientView{UserID: r.UserID, Account: r.Account, ProfileID: r.ProfileID,
-				ProfileName: r.ProfileName, IsChild: r.IsChild, IsPrimary: r.IsPrimary, AccountEmail: r.AccountEmail, Email: r.Email, Newsletter: r.Newsletter, Alerts: r.Alerts, LastSentAt: nullableInstantOf(r.LastSentAt)})
+				ProfileName: r.ProfileName, IsChild: r.IsChild, IsPrimary: r.IsPrimary, AccountEmail: r.AccountEmail, Email: r.Email, Newsletter: r.Newsletter, Alerts: r.Alerts, EmailMode: r.EmailMode, LastSentAt: nullableInstantOf(r.LastSentAt)})
 		}
 		return out, nil
 	})
@@ -309,9 +311,9 @@ func registerNotificationNewsletter(reg *Registry) {
 		}
 		b := in.Body
 		if b.Email == "" {
-			b.Newsletter = "off"
+			b.Newsletter, b.EmailMode = "off", "off"
 		}
-		if err := svc.SetNewsletterRecipient(ctx, in.UserID, in.ProfileID, strings.TrimSpace(b.Email), b.Newsletter); err != nil {
+		if err := svc.SetNewsletterRecipient(ctx, in.UserID, in.ProfileID, strings.TrimSpace(b.Email), b.Newsletter, b.EmailMode); err != nil {
 			return nil, newsletterProblem(err)
 		}
 		return nil, nil
