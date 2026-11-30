@@ -6,16 +6,18 @@ import {
   notificationScope,
   requireNotificationAuthority,
 } from "@/api/v2/notifications";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNewsletterText } from "@/lib/newsletterText";
+import { FieldGroup } from "./FieldGroup";
+import { SettingField, SETTINGS_BUTTON } from "./SettingField";
 
 type Config = V2Result<"GET /api/v2/admin/notifications/newsletter">;
 type Authority = ReturnType<typeof captureNotificationAuthority>;
 
-const selectClass = "bg-background h-9 rounded border px-2 text-sm";
+// The select value for "the signed-in profile"; a Select item cannot be empty.
+const ME = "me";
 
 // NewsletterRecipients lists every profile with its email choices, which the
 // admin can change, and sends a test of each email built from one profile's
@@ -71,68 +73,70 @@ export function NewsletterRecipients({
   const items = recipients.data?.items ?? [];
   return (
     <>
-      <details open className="rounded border p-4">
-        <summary className="cursor-pointer font-medium">{tx("Send a test email")}</summary>
-        <p className="text-muted-foreground my-3 text-sm">
-          {tx(
-            "Builds the email one profile would get, from real titles and that profile's watchlist, requests, notifications and history. The newsletter covers the last week, the daily summary the last day, and the watchlist and request email the latest arrivals of the last month. Sending a test does not change anyone's schedule.",
-          )}
-        </p>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm">
-            {tx("Email type")}
-            <select
-              className={selectClass}
-              value={kind}
-              onChange={(e) => setKind(e.target.value as typeof kind)}
-            >
-              <option value="weekly">{tx("Weekly newsletter")}</option>
-              <option value="arrivals">
-                {tx("When a title from your watchlist or request arrives")}
-              </option>
-              <option value="digest">{tx("Daily summary")}</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {tx("Build it for")}
-            <select
-              className={selectClass}
-              value={target}
-              onChange={(e) => {
-                setTarget(e.target.value);
-                const picked = items.find((r) => `${r.user_id}:${r.profile_id}` === e.target.value);
-                if (picked?.email) setEmail(picked.email);
-              }}
-            >
-              <option value="">{tx("Me")}</option>
-              {items.map((r) => (
-                <option key={`${r.user_id}:${r.profile_id}`} value={`${r.user_id}:${r.profile_id}`}>
-                  {r.profile_name || r.profile_id}
-                  {r.email ? ` (${r.email})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
-            {tx("Send to")}
-            <Input
-              type="email"
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <Button variant="outline" disabled={run.isPending} onClick={() => run.mutate(false)}>
+      <FieldGroup
+        label={tx("Send a test email")}
+        description={tx(
+          "Builds the email one profile would get, from real titles and that profile's watchlist, requests, notifications and history. The newsletter covers the last week, the daily summary the last day, and the watchlist and request email the latest arrivals of the last month. Sending a test does not change anyone's schedule.",
+        )}
+      >
+        <SettingField
+          label={tx("Email type")}
+          type="select"
+          value={kind}
+          options={[
+            { value: "weekly", label: tx("Weekly newsletter") },
+            { value: "arrivals", label: tx("When a title from your watchlist or request arrives") },
+            { value: "digest", label: tx("Daily summary") },
+          ]}
+          onChange={(v) => setKind(v as typeof kind)}
+        />
+        <SettingField
+          label={tx("Build it for")}
+          type="select"
+          value={target || ME}
+          options={[
+            { value: ME, label: tx("Me") },
+            ...items.map((r) => ({
+              value: `${r.user_id}:${r.profile_id}`,
+              label: `${r.profile_name || r.profile_id}${r.email ? ` (${r.email})` : ""}`,
+            })),
+          ]}
+          onChange={(v) => {
+            const next = v === ME ? "" : v;
+            setTarget(next);
+            const picked = items.find((r) => `${r.user_id}:${r.profile_id}` === next);
+            if (picked?.email) setEmail(picked.email);
+          }}
+        />
+        <SettingField
+          label={tx("Send to")}
+          hint="name@example.com"
+          dir="ltr"
+          value={email}
+          onChange={setEmail}
+        />
+        <div className="flex flex-wrap justify-end gap-2 py-3.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className={SETTINGS_BUTTON}
+            disabled={run.isPending}
+            onClick={() => run.mutate(false)}
+          >
             {tx("Preview with real data")}
           </Button>
-          <Button disabled={run.isPending || !email.trim()} onClick={() => run.mutate(true)}>
+          <Button
+            size="sm"
+            disabled={run.isPending || !email.trim()}
+            onClick={() => run.mutate(true)}
+          >
             {tx("Send test")}
           </Button>
         </div>
         {html && (
-          <div className="mt-3 space-y-2">
+          <div className="space-y-2 py-3.5">
             <div className="flex items-center gap-2 text-sm">
-              {tx("Preview width")}
+              <span className="text-muted-foreground">{tx("Preview width")}</span>
               {(
                 [
                   [680, "Desktop"],
@@ -154,36 +158,35 @@ export function NewsletterRecipients({
               sandbox=""
               srcDoc={html}
               style={{ maxWidth: width }}
-              className="h-[48rem] w-full rounded border"
+              className="h-[48rem] w-full rounded-md border"
             />
           </div>
         )}
-      </details>
-      <details open className="rounded border p-4">
-        <summary className="cursor-pointer font-medium">
-          {tx("Profiles ({total}), with an address: {n}", {
-            total: items.length,
-            n: items.filter((r) => r.email).length,
-          })}
-        </summary>
-        <p className="text-muted-foreground my-3 text-sm">
-          {tx(
-            "Every profile on the server and what it gets by email. Each profile adds and verifies its own address; once it has one, you can change its choices here. Child profiles cannot receive email.",
-          )}
-        </p>
-        {recipients.isError && <p role="alert">{tx("Could not load recipients.")}</p>}
-        <div className="space-y-2">
-          {items.map((r) => (
-            <RecipientRow
-              // Remount after a save so the row starts from the saved choices.
-              key={`${r.user_id}:${r.profile_id}:${r.email}:${r.newsletter}:${r.email_mode}`}
-              recipient={r}
-              authority={authority}
-              onSaved={() => void recipients.refetch()}
-            />
-          ))}
-        </div>
-      </details>
+      </FieldGroup>
+      <FieldGroup
+        label={tx("Profiles ({total}), with an address: {n}", {
+          total: items.length,
+          n: items.filter((r) => r.email).length,
+        })}
+        description={tx(
+          "Every profile on the server and what it gets by email. Each profile adds and verifies its own address; once it has one, you can change its choices here. Child profiles cannot receive email.",
+        )}
+      >
+        {recipients.isError && (
+          <p role="alert" className="py-3.5 text-sm">
+            {tx("Could not load recipients.")}
+          </p>
+        )}
+        {items.map((r) => (
+          <RecipientRow
+            // Remount after a save so the row starts from the saved choices.
+            key={`${r.user_id}:${r.profile_id}:${r.email}:${r.newsletter}:${r.email_mode}`}
+            recipient={r}
+            authority={authority}
+            onSaved={() => void recipients.refetch()}
+          />
+        ))}
+      </FieldGroup>
     </>
   );
 }
@@ -238,10 +241,15 @@ function RecipientRow({
   // choices once it has one.
   const locked = !r.email || r.is_child;
   const choice = (label: string, checked: boolean, set: (value: boolean) => void) => (
-    <label className="flex items-center justify-between gap-4 text-sm">
-      <span className={locked ? "text-muted-foreground" : undefined}>{tx(label)}</span>
-      <Switch checked={checked && !locked} disabled={locked} onCheckedChange={set} />
-    </label>
+    <div className="flex items-center justify-between gap-3">
+      <div className={locked ? "text-muted-foreground text-sm" : "text-sm"}>{tx(label)}</div>
+      <Switch
+        aria-label={tx(label)}
+        checked={checked && !locked}
+        disabled={locked}
+        onCheckedChange={set}
+      />
+    </div>
   );
   const [open, setOpen] = useState(() => rememberedOpen(r) ?? (!!r.email && !r.is_child));
   const summary = r.is_child
@@ -259,7 +267,7 @@ function RecipientRow({
       : tx("No verified address");
   return (
     <details
-      className="rounded border p-3"
+      className="border-border/60 border-b py-3.5 last:border-b-0"
       open={open}
       onToggle={(e) => {
         const next = e.currentTarget.open;
@@ -267,27 +275,27 @@ function RecipientRow({
         rememberOpen(r, next);
       }}
     >
-      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="font-medium">{r.profile_name || r.profile_id}</span>
-        {r.account && <span className="text-muted-foreground">{r.account}</span>}
-        <span className="text-muted-foreground min-w-0 truncate">{summary}</span>
-        <span className="text-muted-foreground ms-auto">
+      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2">
+        <span className="text-sm font-medium">{r.profile_name || r.profile_id}</span>
+        {r.account && <span className="text-muted-foreground text-[0.8125rem]">{r.account}</span>}
+        <span className="text-muted-foreground min-w-0 truncate text-[0.8125rem]">{summary}</span>
+        <span className="text-muted-foreground ms-auto text-[0.8125rem]">
           {tx("Last email")}:{" "}
           {r.last_sent_at ? new Date(r.last_sent_at).toLocaleString() : tx("Never")}
         </span>
       </summary>
-      <div className="mt-3 space-y-2">
+      <div className="mt-3 space-y-3 ps-4">
         {choice("Weekly newsletter", newsletter, setNewsletter)}
         {choice("When a title from your watchlist or request arrives", instant, setInstant)}
         {choice("Daily summary", digest, setDigest)}
       </div>
       {r.is_child ? (
-        <p className="text-muted-foreground mt-2 text-xs">
+        <p className="text-muted-foreground mt-2 ps-4 text-[0.8125rem]">
           {tx("Child profiles cannot receive email.")}
         </p>
       ) : (
         !r.email && (
-          <p className="text-muted-foreground mt-2 text-xs">
+          <p className="text-muted-foreground mt-2 ps-4 text-[0.8125rem]">
             {tx(
               "The profile adds and verifies its email address in its own notification settings.",
             )}
@@ -295,7 +303,12 @@ function RecipientRow({
         )
       )}
       {!locked && (
-        <Button className="mt-3" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+        <Button
+          size="sm"
+          className="ms-4 mt-3"
+          disabled={!dirty || save.isPending}
+          onClick={() => save.mutate()}
+        >
           {tx("Save")}
         </Button>
       )}
