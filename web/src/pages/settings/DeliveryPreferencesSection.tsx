@@ -63,13 +63,14 @@ export function DeliveryPreferencesSection() {
   if (!capability.data?.preferences) return null;
   if (query.isError)
     return (
-      <p role="alert">
+      <p role="alert" className="text-sm">
         {tx("Could not load delivery preferences.")}{" "}
         <button onClick={() => void query.refetch()}>{tx("Retry")}</button>
       </p>
     );
   const prefs = query.data;
-  if (!prefs) return <p>{tx("Loading delivery preferences…")}</p>;
+  if (!prefs)
+    return <p className="text-muted-foreground text-sm">{tx("Loading delivery preferences…")}</p>;
   const hasAddress = (emailPrefs.data?.custom_email ?? "") !== "";
   const busy = save.isPending || updateEmail.isPending;
   // The content toggles choose what the newsletter contains, so they are
@@ -98,13 +99,24 @@ export function DeliveryPreferencesSection() {
     checked: boolean,
     onChange: (value: boolean) => void,
   ) => (
-    <label className="flex items-center justify-between gap-4">
-      <span className={hasAddress ? undefined : "text-muted-foreground"}>
-        <span className="block">{tx(label)}</span>
-        <span className="text-muted-foreground block text-xs">{hint}</span>
-      </span>
-      <Switch checked={checked} disabled={busy || !hasAddress} onCheckedChange={onChange} />
-    </label>
+    <div className="flex items-center justify-between gap-3">
+      <div>
+        <div
+          className={
+            hasAddress ? "text-sm font-medium" : "text-muted-foreground text-sm font-medium"
+          }
+        >
+          {tx(label)}
+        </div>
+        <div className="text-muted-foreground text-xs">{hint}</div>
+      </div>
+      <Switch
+        aria-label={tx(label)}
+        checked={checked}
+        disabled={busy || !hasAddress}
+        onCheckedChange={onChange}
+      />
+    </div>
   );
   const update = (patch: Partial<Preferences>) => save.mutate({ ...prefs, ...patch });
   const toggle = (
@@ -119,15 +131,28 @@ export function DeliveryPreferencesSection() {
       | "popular",
     label: string,
     inactive = false,
+    style: "main" | "plain" | "nested" = "plain",
   ) => (
-    <label key={field} className="flex items-center justify-between gap-4">
-      <span className={inactive ? "text-muted-foreground ps-4" : "ps-4"}>{tx(label)}</span>
+    <div key={field} className="flex items-center justify-between gap-3">
+      <div
+        className={[
+          "text-sm",
+          style === "main" && "font-medium",
+          style === "nested" && "ps-4",
+          inactive && "text-muted-foreground",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {tx(label)}
+      </div>
       <Switch
+        aria-label={tx(label)}
         checked={prefs[field]}
         disabled={save.isPending || inactive}
         onCheckedChange={(value) => update({ [field]: value })}
       />
-    </label>
+    </div>
   );
   return (
     <>
@@ -137,7 +162,7 @@ export function DeliveryPreferencesSection() {
           "Shared across your devices. Each device also needs permission from its operating system.",
         )}
       >
-        {toggle("push", "Receive push notifications")}
+        {toggle("push", "Receive push notifications", false, "main")}
         {toggle("push_episodes", "New episodes of shows you follow")}
         {toggle("push_requests", "Updates to your requests")}
         {toggle("push_other", "Other notifications")}
@@ -149,12 +174,12 @@ export function DeliveryPreferencesSection() {
         )}
       >
         {!capability.data.available && (
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground text-xs">
             {tx("The newsletter is currently unavailable. Your choices are kept.")}
           </p>
         )}
         {!hasAddress && (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground text-xs">
             {tx("Add and verify an email address below to turn these on.")}
           </p>
         )}
@@ -164,10 +189,10 @@ export function DeliveryPreferencesSection() {
           prefs.newsletter !== "off" && hasAddress,
           (value) => update({ newsletter: value ? "weekly" : "off" }),
         )}
-        {toggle("movies", "New movies", newsletterOff)}
-        {toggle("episodes", "New episodes", newsletterOff)}
-        {toggle("personal", "My viewing summary", newsletterOff)}
-        {toggle("popular", "Popular titles", newsletterOff)}
+        {toggle("movies", "New movies", newsletterOff, "nested")}
+        {toggle("episodes", "New episodes", newsletterOff, "nested")}
+        {toggle("personal", "My viewing summary", newsletterOff, "nested")}
+        {toggle("popular", "Popular titles", newsletterOff, "nested")}
         {emailAvailable &&
           emailSwitch(
             "When a title from your watchlist or request arrives",
@@ -184,7 +209,7 @@ export function DeliveryPreferencesSection() {
             digest && hasAddress,
             (value) => setEmail(instant, value),
           )}
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-xs">
           {tx(
             "Send times and newsletter design are set by the administrator. You can unsubscribe at any time.",
           )}
