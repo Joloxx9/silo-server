@@ -80,10 +80,15 @@ func TestIdentityEncoded(t *testing.T) {
 		{"/api/v2/probe/list", http.Header{}, false},
 		{"/api/v1/things/1", withETag, false},
 		{"/api/v2x/things/1", withETag, false},
+		{"/api/v2/plugin-content/plugins/12/Moonfin/Web/main.dart.wasm", withETag, false},
 	} {
 		if got := IdentityEncoded(httptest.NewRequest(http.MethodGet, tt.path, nil), tt.h); got != tt.want {
 			t.Errorf("IdentityEncoded(%s, ETag=%v) = %v, want %v", tt.path, len(tt.h) > 0, got, tt.want)
 		}
+	}
+	// Plugin content compresses under a weak tag, so one tag covers both codings.
+	if got := withETag.Get("ETag"); got != `W/"v"` {
+		t.Errorf("plugin content ETag = %q, want W/\"v\"", got)
 	}
 }
 

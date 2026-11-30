@@ -1003,7 +1003,9 @@ its content coding (RFC 9110 8.8.1), so the listener's compression layer skips v
 responses (`apiv2.IdentityEncoded`) rather than letting a gzip body and an identity body share one
 strong tag or rewriting the tag per coding. The tag a client received is therefore the tag it echoes
 in `If-Match` or `If-None-Match`, whichever coding it accepts; responses without a validator
-compress as usual. Validator-bearing responses retain their cache policy and add `no-transform`
+compress as usual. Plugin content under `/api/v2/plugin-content/` is the exception: its tags are
+plugin cache validators, so the listener marks them weak and compresses the body, because plugin
+web bundles can be tens of megabytes. Validator-bearing responses retain their cache policy and add `no-transform`
 so intermediaries must also preserve the identity representation and strong tag. The listener
 also explicitly sets `Content-Encoding: identity` because some proxy gzip filters ignore
 `no-transform` but skip responses with a declared content coding. A request whose

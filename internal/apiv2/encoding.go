@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 )
@@ -26,6 +27,10 @@ func IdentityEncoded(r *http.Request, h http.Header) bool {
 	if !strings.HasPrefix(r.URL.Path, Prefix+"/") || h.Get(etagField) == "" {
 		return false
 	}
+	if strings.HasPrefix(r.URL.Path, plugins.ContentPrefix+"/") {
+		weakenPluginContentETag(h)
+		return false
+	}
 	// Some proxy gzip filters ignore no-transform but leave an explicit
 	// content coding alone. Declare identity to preserve the strong ETag.
 	h.Set("Content-Encoding", codingIdentity)
@@ -40,6 +45,19 @@ func IdentityEncoded(r *http.Request, h http.Header) bool {
 	}
 	h.Set("Cache-Control", policy+"no-transform")
 	return true
+}
+
+// weakenPluginContentETag lets plugin content compress. Plugin pages and
+// bundles can be tens of megabytes (a Flutter web app's main.dart.wasm), so
+// serving them identity-encoded makes a first load crawl. Their tags are
+// cache validators the plugin compares with If-None-Match, which uses weak
+// comparison (RFC 9110 13.1.2), so marking the tag weak keeps 304
+// revalidation working while one tag covers the gzip and identity bodies.
+func weakenPluginContentETag(h http.Header) {
+	tag := h.Get(etagField)
+	if tag != "" && !strings.HasPrefix(tag, "W/") {
+		h.Set(etagField, "W/"+tag)
+	}
 }
 
 // encodingGuard is the request-time half of the identity rule. An operation
