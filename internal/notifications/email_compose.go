@@ -196,6 +196,14 @@ func otherLine(t emailText, row DeliveryRow) string {
 	if row.Type == DeliveryTypePluginDestinationAutoDisabled {
 		return t.destinationStopped()
 	}
+	switch row.Type {
+	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
+		display := issueDisplay(row, NotificationDisplay{})
+		if flags := parseIssueFlags(row.ReasonFlags); flags.Note != "" {
+			return display.Title + " — " + flags.Note
+		}
+		return display.Title
+	}
 	return t.genericNotification()
 }
 
