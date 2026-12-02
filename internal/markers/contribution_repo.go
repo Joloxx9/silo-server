@@ -145,13 +145,41 @@ var errContributionInFlight = errors.New("another marker submission for this tar
 
 // errContributionSuperseded is Claim's answer when row.Amend is set and row's
 // content hash is no longer the one the file's current state gives
-// (currentAmendHashSQL): a later save, detection, probe, or metadata change
+// (currentAmendHashSQL), or when row.Resend is set and the file no longer holds
+// the marker's bounds: a later save, detection, probe, or metadata change
 // replaced something the payload carries, and the new state is sent instead.
 var errContributionSuperseded = errors.New("the file's marker changed since it was read")
 
 // errContributionNotCorrection is Claim's answer when row.Correction is set
 // and the provider may not take row as a correction.
 var errContributionNotCorrection = errors.New("the manual marker is not a correction for this provider")
+
+// sameMarker reports whether the file's stored marker is the one row describes:
+// the same bounds, and the same detector. A clear saved before clears carried
+// provenance stores no detector, and still matches the manual one the row
+// supplies for it.
+func sameMarker(algorithm *string, startS, endS *float64, row ContributionRow) bool {
+	ms := func(v *float64) int64 {
+		if v == nil {
+			return 0
+		}
+		return int64(*v * 1000)
+	}
+	bound := func(v *int64) int64 {
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	stored := ""
+	if algorithm != nil {
+		stored = strings.TrimSpace(*algorithm)
+	}
+	if stored == "" && ms(startS) == 0 && ms(endS) == 0 {
+		stored = row.Algorithm
+	}
+	return stored == row.Algorithm && ms(startS) == bound(row.SubmittedStartMs) && ms(endS) == bound(row.SubmittedEndMs)
+}
 
 // Claim atomically reserves a provider target before the network call. An
 // active row for the same provider, segment, and target blocks the claim,
@@ -209,6 +237,40 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 			return ContributionClaim{}, false, fmt.Errorf("check marker contribution is current: %w", err)
 		}
 		if !current {
+			return ContributionClaim{}, false, errContributionSuperseded
+		}
+	}
+	if row.Algorithm != "" {
+		// A save or a detection can replace the marker between the read that
+		// produced this row and this claim. An amend row catches that with its
+		// content hash; a provider that takes no amend has none, so the marker
+		// the row describes is compared with the file's own under the same
+		// lock, detector included. The row is locked shared through the commit,
+		// so a marker writer cannot land between the read and the claim. A row
+		// that names no detector, as a payload from a host that predates them
+		// does, is left unchecked.
+		var (
+			startS, endS *float64
+			algorithm    *string
+		)
+		err := tx.QueryRow(ctx, `
+			SELECT seg.start_s, seg.end_s, seg.algorithm
+			FROM media_files mf
+			CROSS JOIN LATERAL (VALUES
+			    ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_algorithm),
+			    ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_algorithm),
+			    ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_algorithm),
+			    ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_algorithm)
+			) AS seg(kind, start_s, end_s, algorithm)
+			WHERE mf.id = $1 AND seg.kind = $2
+			FOR SHARE OF mf`, row.MediaFileID, row.SegmentKind).Scan(&startS, &endS, &algorithm)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return ContributionClaim{}, false, fmt.Errorf("check marker submission is current: %w", err)
+		}
+		if err == nil && !sameMarker(algorithm, startS, endS, row) {
+			return ContributionClaim{}, false, errContributionSuperseded
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ContributionClaim{}, false, errContributionSuperseded
 		}
 	}
@@ -348,11 +410,17 @@ func (s *ContributionStore) Record(ctx context.Context, row ContributionRow) err
 	return nil
 }
 
-// ContributionCandidate is one auto-contribution candidate and its keyset
-// position.
+// ContributionCandidate is one contribution candidate and its keyset position.
+// A resend candidate is one file, one provider, and one segment kind: the file
+// can be owed by several providers, and for several kinds, and each of those is
+// its own pass.
 type ContributionCandidate struct {
 	FileID     int
 	Confidence float64
+	// Provider and Segment name what a resend candidate is owed for, and are
+	// empty for the queries that list files alone.
+	Provider string
+	Segment  MarkerKind
 }
 
 // AutoContributor is a provider with automatic sharing enabled, with the
@@ -405,7 +473,8 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 	}
 	// series_ids holds the series' non-blank external IDs. The target key
 	// follows contributionTargetKey: the provider's first required ID, or else
-	// TMDB, TVDB, then IMDb; an amend provider's is amendTargetKey.
+	// TMDB, TVDB, then IMDb, then the detector that placed the marker; an amend
+	// provider's is amendTargetKey.
 	rows, err := s.pool.Query(ctx, `
 		SELECT mf.id, seg.confidence
 		FROM media_files mf
@@ -448,7 +517,8 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 		                      'tvdb:' || (series_ids.ids ->> 'tvdb'),
 		                      'imdb:' || (series_ids.ids ->> 'imdb')
 		                  ) || '|' || `+providerSeasonSQL+`
-		                    || '|' || `+providerEpisodeSQL+` END
+		                    || '|' || `+providerEpisodeSQL+`
+		                    || '|' || COALESCE(seg.algorithm, '') END
 		              AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
 		              AND NOT (mc.status = $9 AND mc.updated_at < now() - ($10 * interval '1 second'))
 		              AND (NOT p.amend OR mc.status = $7 OR mc.content_hash = `+currentAmendHashSQL+`)
@@ -480,6 +550,16 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 // AmendContributor is a provider that supports amend, as the daily task's
 // manual corrections pass sees it.
 type AmendContributor struct {
+	Provider string
+	// SupportsAbsent means the provider also takes a manual clear.
+	SupportsAbsent bool
+}
+
+// FailedSubmissionContributor is a provider that takes a manual marker but
+// supports no amend, as the daily task's resend pass sees it. A save sends such
+// a provider the marker once; when that submission fails, nothing else offers
+// it again.
+type FailedSubmissionContributor struct {
 	Provider string
 	// SupportsAbsent means the provider also takes a manual clear.
 	SupportsAbsent bool
@@ -558,6 +638,96 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 		if err := rows.Scan(&c.FileID); err != nil {
 			return nil, fmt.Errorf("scan manual correction candidate: %w", err)
 		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// CandidateFailedManualSubmissions returns the (file, provider, kind) triples
+// whose submission to provider is still owed, ordered by file id and then by
+// provider and kind: a row for the file's segment that the provider refused as
+// retryable, an attempt that never recorded its outcome and is past the claim
+// lease, or an invalid refusal due for its recheck, and no claim of theirs still
+// holding the segment. A manual clear counts only when the provider supports
+// absent submissions.
+//
+// It is the counterpart of CandidateManualCorrections for a provider no
+// correction can carry: a save contributes the marker once, so without this
+// pass a submission that failed is never sent again. Carrying the pair means a
+// resend sends only what that provider is missing - never another provider's
+// marker, never a second kind of the same file - and one query answers for
+// every provider and kind, so the run does not scan the library once per pair.
+// A segment the provider already holds a settled submission for is not
+// returned. Paging is by keyset: pass the last candidate returned (nil for the
+// first page).
+func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context, providers []FailedSubmissionContributor, after *ContributionCandidate, limit int) ([]ContributionCandidate, error) {
+	if s == nil || s.pool == nil || len(providers) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(providers))
+	absent := make([]bool, len(providers))
+	for i, p := range providers {
+		ids[i], absent[i] = p.Provider, p.SupportsAbsent
+	}
+	afterID, afterProvider, afterKind := 0, "", ""
+	if after != nil {
+		afterID, afterProvider, afterKind = after.FileID, after.Provider, markerKindName(after.Segment)
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT mf.id, p.provider, seg.kind
+		FROM media_files mf
+		CROSS JOIN LATERAL (VALUES
+		    ('intro', mf.intro_markers_source, mf.intro_markers_algorithm, mf.intro_start, mf.intro_end),
+		    ('credits', mf.credits_markers_source, mf.credits_markers_algorithm, mf.credits_start, mf.credits_end),
+		    ('recap', mf.recap_markers_source, mf.recap_markers_algorithm, mf.recap_start, mf.recap_end),
+		    ('preview', mf.preview_markers_source, mf.preview_markers_algorithm, mf.preview_start, mf.preview_end)
+		) AS seg(kind, source, algorithm, start_s, end_s)
+		CROSS JOIN unnest($1::text[], $11::boolean[]) AS p(provider, absent)
+		WHERE (mf.id, p.provider, seg.kind) > ($2, $3, $4)
+		  AND seg.source = $5 AND (seg.algorithm = $6 OR (p.absent AND seg.algorithm IS NULL))
+		  AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
+		       OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
+		  AND EXISTS (
+		      SELECT 1 FROM marker_contributions mc
+		      WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		        AND (mc.status = $7
+		             OR (mc.status = $8 AND mc.updated_at < now() - ($9 * interval '1 second'))
+		             OR (mc.status = $12 AND mc.updated_at < now() - ($13 * interval '1 second')))
+		  )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM marker_contributions mc
+		      WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		        AND mc.claim_active
+		        AND NOT (mc.status = $8 AND mc.updated_at < now() - ($9 * interval '1 second'))
+		        AND NOT (mc.status = $12 AND mc.updated_at < now() - ($13 * interval '1 second'))
+		  )
+		ORDER BY mf.id, p.provider, seg.kind
+		LIMIT $10`,
+		ids, afterID, afterProvider, afterKind,
+		models.MarkerSourceManual, ManualAlgorithm,
+		OutcomeStatusError,
+		contributionStatusClaim, int64(contributionClaimLease/time.Second),
+		limit,
+		absent,
+		OutcomeStatusInvalid, int64(contributionInvalidRecheck/time.Second),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query failed manual submission candidates: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ContributionCandidate
+	for rows.Next() {
+		var c ContributionCandidate
+		var kind string
+		if err := rows.Scan(&c.FileID, &c.Provider, &kind); err != nil {
+			return nil, fmt.Errorf("scan failed manual submission candidate: %w", err)
+		}
+		segment, ok := markerKindFromName(kind)
+		if !ok {
+			return nil, fmt.Errorf("scan failed manual submission candidate: unknown segment %q", kind)
+		}
+		c.Segment = segment
 		out = append(out, c)
 	}
 	return out, rows.Err()
