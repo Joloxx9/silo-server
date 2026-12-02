@@ -151,21 +151,27 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	}
 	// A resend carries the provider and the kind the candidate query named, so
 	// a provider is never sent a marker another provider was missing, and never
-	// a kind it already holds.
-	if len(resenders) > 0 {
+	// a kind it already holds. Each provider gets its own pass, so a streak of
+	// failures at one ends only its own resends, which wait for the next run.
+	resendOpts := func(c markers.ContributionCandidate) markers.ContributeOptions {
+		return markers.ContributeOptions{Manual: true, Provider: c.Provider, Segments: []markers.MarkerKind{c.Segment}}
+	}
+	for _, resender := range resenders {
+		owedTo := []markers.FailedSubmissionContributor{resender}
 		resends := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
-			return t.candidates.CandidateFailedManualSubmissions(ctx, resenders, after, contributionCandidateBatch)
-		}
-		resendOpts := func(c markers.ContributionCandidate) markers.ContributeOptions {
-			return markers.ContributeOptions{Manual: true, Provider: c.Provider, Segments: []markers.MarkerKind{c.Segment}}
+			return t.candidates.CandidateFailedManualSubmissions(ctx, owedTo, after, contributionCandidateBatch)
 		}
 		stopped, err := t.contributeCandidates(ctx, progress, resendOpts, resends, &state)
 		if err != nil {
 			return err
 		}
-		if stopped {
+		if !stopped {
+			continue
+		}
+		if !state.failing {
 			return state.counts.failedRun()
 		}
+		state.failing, state.errorStreak, state.backoffDue = false, 0, false
 	}
 	// One pass per kind, intros first, so a pass asks each file for the one
 	// segment it was selected for.
@@ -216,6 +222,8 @@ type contributionState struct {
 	// backoffDue is set by a failed file and cleared by the wait before the
 	// next one, so the files a provider never sees (skips) don't each wait.
 	backoffDue bool
+	// failing is set when the error streak, not a usage limit, stopped a pass.
+	failing bool
 }
 
 // contributeCandidates runs optsFor(candidate) for every candidate next pages
@@ -260,6 +268,7 @@ func (t *ContributeMarkersTask) contributeCandidates(
 				if state.errorStreak > contributionMaxErrorWaits {
 					counts.write(progress, 0)
 					progress.Report(100, fmt.Sprintf("Contribution unavailable after %d failed files in a row; the next scheduled run retries", state.errorStreak))
+					state.failing = true
 					return true, nil
 				}
 				backoff := contributionErrorWait(state.errorStreak)

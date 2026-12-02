@@ -91,7 +91,7 @@ func (f contributionStoreFixture) row(fileID int, hash string) ContributionRow {
 		MediaFileID:      fileID,
 		Provider:         f.provider,
 		SegmentKind:      "intro",
-		Source:           "manual",
+		Source:           models.MarkerSourceScanner,
 		SubmittedStartMs: &start,
 		SubmittedEndMs:   &end,
 		VideoDurationMs:  &duration,
@@ -1070,6 +1070,29 @@ func TestContributionStoreResendRefusesAnEditedMarker(t *testing.T) {
 	}
 }
 
+// A manual marker saved before markers carried a detector is checked the same
+// way: an edit after the run read it is not resent with the old bounds.
+func TestContributionStoreResendRefusesAnEditedLegacyMarker(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-edited-legacy", 5, 2)
+	stale := m.save(file, MarkerKindIntro, 14, 60)
+	m.fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = NULL WHERE id = $1`, file.ID)
+	stale.IntroMarkersAlgorithm = nil
+	m.down()
+	if outcomes := m.contribute(stale, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the failed legacy marker is not offered")
+	}
+	m.save(file, MarkerKindIntro, 20, 60)
+	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
+	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {
+		t.Fatalf("stale resend = %+v; want a superseded skip", outcomes)
+	}
+}
+
 // A local detection is the auto pass's, not the resend pass's.
 func TestContributionStoreResendSkipsADetection(t *testing.T) {
 	m := newFailedManual(t)
@@ -1086,6 +1109,32 @@ func TestContributionStoreResendSkipsADetection(t *testing.T) {
 		fmt.Sprintf("episode|tmdb:1|4|1-%d", file.ID), OutcomeStatusError)
 	if m.owed(file.ID, MarkerKindIntro) {
 		t.Fatal("a local detection is offered by the resend pass")
+	}
+}
+
+// A detection the provider already holds names its own detector in its target,
+// so it does not block a manual marker saved over it: when that save's
+// submission fails, the resend pass still offers it.
+func TestContributionStoreResendIsNotHeldByADetectionsClaim(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-over-detection", 7, 1)
+	m.fixture.exec(t, `
+		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source,
+		       content_hash, target_key, status, claim_active, claim_token, updated_at)
+		VALUES ($1, $2, 'intro', 'scanner', $3, $4, $5, true, gen_random_uuid(), now() - interval '1 day')`,
+		file.ID, m.fixture.provider, fmt.Sprintf("detected-%d", file.ID),
+		"episode|tmdb:1|7|1|chromaprint:v5", SubmissionStatusPending)
+	m.down()
+	saved := m.save(file, MarkerKindIntro, 15, 60)
+	if outcomes := m.contribute(saved, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed manual submission = %+v; want one retryable error", outcomes)
+	}
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("a failed manual marker is held back by the detection's claim")
+	}
+	m.up()
+	if outcomes := m.contribute(saved, ContributeOptions{Manual: true}); len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("resend = %+v; want one pending submission", outcomes)
 	}
 }
 

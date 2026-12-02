@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -69,7 +70,7 @@ type fakeCandidates struct {
 	credits         []int
 	resends         []markers.ContributionCandidate
 	resendSeen      []markers.FailedSubmissionContributor
-	resendDelivered bool
+	resendDelivered map[string]bool
 	gotProviders    []markers.AutoContributor
 	kinds           []markers.MarkerKind
 	afters          map[markers.MarkerKind][]*markers.ContributionCandidate
@@ -106,12 +107,23 @@ func (f *fakeCandidates) CandidateManualCorrections(context.Context, []markers.A
 // CandidateFailedManualSubmissions offers the queued (file, provider, kind)
 // triples once, and nothing on the paging call that follows.
 func (f *fakeCandidates) CandidateFailedManualSubmissions(_ context.Context, providers []markers.FailedSubmissionContributor, _ *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
-	f.resendSeen = providers
-	if f.resendDelivered {
-		return nil, nil
+	f.resendSeen = append(f.resendSeen, providers...)
+	if f.resendDelivered == nil {
+		f.resendDelivered = map[string]bool{}
 	}
-	f.resendDelivered = true
-	return f.resends, nil
+	var out []markers.ContributionCandidate
+	for _, p := range providers {
+		if f.resendDelivered[p.Provider] {
+			continue
+		}
+		f.resendDelivered[p.Provider] = true
+		for _, c := range f.resends {
+			if c.Provider == p.Provider {
+				out = append(out, c)
+			}
+		}
+	}
+	return out, nil
 }
 
 func noWait(context.Context, time.Duration) error { return nil }
@@ -203,6 +215,42 @@ func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
 	}
 	if data["submitted"] != 1 || data["failed"] != 0 {
 		t.Fatalf("result = %v, want one submission and no failure", data)
+	}
+}
+
+// Each provider's resends are their own pass, so one that keeps failing ends
+// only its own: another provider's resends and the auto pass still run.
+func TestContributeMarkersTaskResendFailuresDoNotStopSharing(t *testing.T) {
+	failed := []markers.ContributionOutcome{{Provider: "introdb", Segment: markers.MarkerKindIntro, Status: markers.OutcomeStatusError, Reason: "HTTP 503"}}
+	var sequence [][]markers.ContributionOutcome
+	var resends []markers.ContributionCandidate
+	// The streak ends the pass after one more failed file than it waits for,
+	// before the last candidate is tried.
+	for i := range contributionMaxErrorWaits + 2 {
+		if i <= contributionMaxErrorWaits {
+			sequence = append(sequence, failed)
+		}
+		resends = append(resends, markers.ContributionCandidate{FileID: 100 + i, Provider: "introdb", Segment: markers.MarkerKindIntro})
+	}
+	runner := &fakeContribRunner{
+		auto:     []markers.AutoContributor{{Provider: "markers"}},
+		resend:   []markers.FailedSubmissionContributor{{Provider: "introdb"}, {Provider: "other"}},
+		sequence: sequence,
+		outcomes: []markers.ContributionOutcome{{Provider: "markers", Segment: markers.MarkerKindIntro, Status: markers.SubmissionStatusPending}},
+	}
+	resends = append(resends, markers.ContributionCandidate{FileID: 200, Provider: "other", Segment: markers.MarkerKindIntro})
+	cands := &fakeCandidates{ids: []int{10}, resends: resends}
+	task := NewContributeMarkersTask(runner, cands, fakeFileLoader{})
+	task.wait = noWait
+
+	if err := task.Execute(context.Background(), &contribTestProgress{}); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if !slices.Contains(runner.calls, 200) {
+		t.Fatalf("calls = %v; another provider's resend did not run after the failing ones", runner.calls)
+	}
+	if !slices.Contains(runner.calls, 10) {
+		t.Fatalf("calls = %v; the auto pass did not run after the failing resends", runner.calls)
 	}
 }
 
