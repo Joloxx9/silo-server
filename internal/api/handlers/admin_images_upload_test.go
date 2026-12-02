@@ -17,21 +17,21 @@ const (
 	uploadedPosterSource = "upload://sha256:ab12cd34"
 )
 
-// recordingArtworkPublisher records publications and the revisions queued for
+// uploadRecordingArtworkPublisher records publications and the revisions queued for
 // cleanup, failing every publication when err is set.
-type recordingArtworkPublisher struct {
+type uploadRecordingArtworkPublisher struct {
 	published []catalog.ArtworkSelection
 	queued    []string
 	queuedErr []error // the cleanup context's error at the call
 	err       error
 }
 
-func (p *recordingArtworkPublisher) PublishArtworkSelection(_ context.Context, selection catalog.ArtworkSelection) error {
+func (p *uploadRecordingArtworkPublisher) PublishArtworkSelection(_ context.Context, selection catalog.ArtworkSelection) error {
 	p.published = append(p.published, selection)
 	return p.err
 }
 
-func (p *recordingArtworkPublisher) QueueArtworkRevisionGC(ctx context.Context, originalPath, _ string, _ time.Time) error {
+func (p *uploadRecordingArtworkPublisher) QueueArtworkRevisionGC(ctx context.Context, originalPath, _ string, _ time.Time) error {
 	p.queued = append(p.queued, originalPath)
 	p.queuedErr = append(p.queuedErr, ctx.Err())
 	return nil
@@ -57,7 +57,7 @@ func (r cardImageResolver) ResolveImageURLs(ctx context.Context, paths []string,
 // uploaded poster and a provider backdrop, an audiobook, the series' second
 // season with an uploaded poster, and (through curationImageEpisodes) an
 // episode of the series.
-func newUploadImageHandlerForTest(svc *localImageServiceFake, publisher ...*recordingArtworkPublisher) *AdminImageHandler {
+func newUploadImageHandlerForTest(svc *localImageServiceFake, publisher ...*uploadRecordingArtworkPublisher) *AdminImageHandler {
 	items := imageItemLookupFake{
 		"movie": {ContentID: "movie", Type: "movie", TmdbID: "7"},
 		"series": {
@@ -93,7 +93,7 @@ func TestAdminUploadItemImagePublishesToTheTarget(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &localImageServiceFake{}
-			publisher := &recordingArtworkPublisher{}
+			publisher := &uploadRecordingArtworkPublisher{}
 			out, err := newUploadImageHandlerForTest(svc, publisher).UploadAdminItemImage(context.Background(), tc.id, "poster", []byte("image-bytes"))
 			if err != nil {
 				t.Fatalf("UploadAdminItemImage: %v", err)
@@ -178,7 +178,7 @@ func TestAdminUploadItemImageMapsCacheFailures(t *testing.T) {
 func TestAdminApplyUploadedImageOnlyReappliesTheShownUpload(t *testing.T) {
 	t.Run("another upload is refused", func(t *testing.T) {
 		svc := &localImageServiceFake{}
-		publisher := &recordingArtworkPublisher{}
+		publisher := &uploadRecordingArtworkPublisher{}
 		_, err := newUploadImageHandlerForTest(svc, publisher).ApplyAdminItemImage(context.Background(), "series", AdminItemImageRequest{OriginalURL: "upload://sha256:other", Type: "poster"})
 		requireAPIStatus(t, err, http.StatusBadRequest)
 		if svc.providerCalls != 0 || len(svc.applyLocal) != 0 || len(publisher.published) != 0 {
@@ -188,7 +188,7 @@ func TestAdminApplyUploadedImageOnlyReappliesTheShownUpload(t *testing.T) {
 
 	t.Run("the shown upload is published again", func(t *testing.T) {
 		svc := &localImageServiceFake{}
-		publisher := &recordingArtworkPublisher{}
+		publisher := &uploadRecordingArtworkPublisher{}
 		if _, err := newUploadImageHandlerForTest(svc, publisher).ApplyAdminItemImage(context.Background(), "series", AdminItemImageRequest{OriginalURL: uploadedPosterSource, Type: "poster", ProviderID: "local"}); err != nil {
 			t.Fatalf("ApplyAdminItemImage: %v", err)
 		}
@@ -217,7 +217,7 @@ func TestAdminImagePublishFailureKeepsTheShownRevision(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			publisher := &recordingArtworkPublisher{err: errors.New("database unavailable")}
+			publisher := &uploadRecordingArtworkPublisher{err: errors.New("database unavailable")}
 			h := newUploadImageHandlerForTest(&localImageServiceFake{}, publisher)
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
