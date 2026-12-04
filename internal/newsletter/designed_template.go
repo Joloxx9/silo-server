@@ -29,7 +29,7 @@ const designedHTMLTemplate = `<!doctype html>
 
 <tr><td style="padding:8px 4px 20px 4px;">
   {{#logo_url}}<img src="{{logo_url}}" alt="{{server_name}}" style="display:block;max-width:240px;max-height:80px;border:0;margin-bottom:14px;">{{/logo_url}}
-  {{#eyebrow}}<div style="font-size:13px;letter-spacing:3px;text-transform:uppercase;color:{{accent_color}};font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{eyebrow}}</span></span></div>{{/eyebrow}}
+  {{#eyebrow}}<div style="font-size:13px;letter-spacing:3px;text-transform:uppercase;color:{{accent_color}};font-weight:700;">{{eyebrow}}</div>{{/eyebrow}}
   {{#header_title}}<div style="font-size:28px;line-height:1.25;font-weight:700;color:{{text_color}};margin-top:6px;"><span class="gmail-screen"><span class="gmail-diff">{{header_title}}</span></span></div>{{/header_title}}
   {{#show_summary}}<div style="font-size:14px;color:{{muted_color}};margin-top:6px;"><span class="gmail-screen"><span class="gmail-diff">{{date}} · {{summary}}</span></span></div>{{/show_summary}}
   <div style="font-size:15px;line-height:1.55;color:{{muted_color}};margin-top:10px;"><span class="gmail-screen"><span class="gmail-diff">{{#greeting}}{{greeting}} {{/greeting}}{{#has_items}}{{intro}}{{/has_items}}{{^has_items}}{{t_recap}}{{/has_items}}</span></span></div>
@@ -42,8 +42,8 @@ const designedHTMLTemplate = `<!doctype html>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 
 {{#is_personal}}
-<tr><td style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;padding:20px;">
-  <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:{{accent_color}};font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{#is_daily}}{{t_your_day}}{{/is_daily}}{{^is_daily}}{{t_your_week}}{{/is_daily}} · {{recap_period}}</span></span></div>
+<tr><td style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;padding:20px;">
+  <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:{{accent_color}};font-weight:700;">{{#is_daily}}{{t_your_day}}{{/is_daily}}{{^is_daily}}{{t_your_week}}{{/is_daily}} · {{recap_period}}</div>
   {{#personal_has_activity}}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>
     <td width="34%" valign="top" style="padding:4px;"><div style="font-size:22px;line-height:1.2;font-weight:700;color:{{text_color}};"><span class="gmail-screen"><span class="gmail-diff">{{personal_watch_time}}</span></span></div><div style="font-size:13px;color:{{muted_color}};"><span class="gmail-screen"><span class="gmail-diff">{{t_watched}}</span></span></div></td>
@@ -58,33 +58,33 @@ const designedHTMLTemplate = `<!doctype html>
 {{/is_personal}}
 
 {{#is_quiet}}
-<tr><td style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;padding:20px;font-size:15px;line-height:1.55;"><span class="gmail-screen"><span class="gmail-diff">{{#is_daily}}{{t_quiet_day}}{{/is_daily}}{{^is_daily}}{{t_quiet_week}}{{/is_daily}}</span></span></td></tr>
+<tr><td style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;padding:20px;font-size:15px;line-height:1.55;"><span class="gmail-screen"><span class="gmail-diff">{{#is_daily}}{{t_quiet_day}}{{/is_daily}}{{^is_daily}}{{t_quiet_week}}{{/is_daily}}</span></span></td></tr>
 {{/is_quiet}}
 
 {{#is_popular}}
-<tr><td style="padding:16px 4px 8px 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:{{accent_color}};font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{heading}}</span></span></td></tr>
-<tr><td style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;padding:12px 18px;">
-  {{#popular}}<div style="font-size:14px;padding:6px 0;"><span class="gmail-screen"><span class="gmail-diff"><span style="color:{{accent_color}};font-weight:700;">{{rank}}.</span> {{name}} <span style="color:{{muted_color}};">· {{viewers}} {{viewers_label}}</span></span></span></div>{{/popular}}
+<tr><td style="padding:16px 4px 8px 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:{{accent_color}};font-weight:700;">{{heading}}</td></tr>
+<tr><td style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;padding:12px 18px;">
+  {{#popular}}<div style="font-size:14px;padding:6px 0;"><span style="color:{{accent_color}};font-weight:700;">{{rank}}.</span> <span class="gmail-screen"><span class="gmail-diff">{{name}} <span style="color:{{muted_color}};">· {{viewers}} {{viewers_label}}</span></span></span></div>{{/popular}}
 </td></tr>
 {{/is_popular}}
 
 {{#is_catalog}}
-<tr><td align="center" style="text-align:center;padding:16px 4px 8px 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:{{accent_color}};font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{heading}}</span></span></td></tr>
+<tr><td align="center" style="text-align:center;padding:16px 4px 8px 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:{{accent_color}};font-weight:700;">{{heading}}</td></tr>
 {{/is_catalog}}
 
 {{#is_list}}{{#items}}
 <tr><td style="padding:0 0 10px 0;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;">
 <tr>
   {{#poster}}<td width="112" valign="top" style="padding:12px;"><img src="{{poster}}" width="100" alt="" style="display:block;width:100px;border-radius:8px;border:0;"></td>{{/poster}}
   <td valign="top" style="padding:14px 14px 14px {{#poster}}2px{{/poster}}{{^poster}}14px{{/poster}};">
-    {{#pick_label}}<div style="margin-bottom:6px;"><span class="gmail-screen"><span class="gmail-diff"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background:{{accent_color}};color:{{accent_text_color}};font-size:11px;font-weight:700;letter-spacing:0.3px;">{{pick_label}}</span></span></span></div>{{/pick_label}}
+    {{#pick_label}}<div style="margin-bottom:6px;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:{{accent_color}};background-image:linear-gradient({{accent_color}},{{accent_color}});color:{{accent_text_color}};font-size:11px;font-weight:700;letter-spacing:0.3px;"><span class="gmail-screen"><span class="gmail-diff">{{pick_label}}</span></span></span></div>{{/pick_label}}
     <div style="font-size:17px;font-weight:700;line-height:1.3;"><span class="gmail-screen"><span class="gmail-diff">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}{{name}}{{#url}}</a>{{/url}}{{#year}} <span style="color:{{muted_color}};font-weight:400;">({{year}})</span>{{/year}}</span></span></div>
-    {{#badge}}<div style="font-size:13px;color:{{accent_color}};font-weight:600;margin-top:4px;"><span class="gmail-screen"><span class="gmail-diff">{{badge}}</span></span></div>{{/badge}}
+    {{#badge}}<div style="font-size:13px;color:{{accent_color}};font-weight:600;margin-top:4px;">{{badge}}</div>{{/badge}}
     {{#detail}}<div style="font-size:13px;color:{{muted_color}};margin-top:4px;"><span class="gmail-screen"><span class="gmail-diff">{{detail}}</span></span></div>{{/detail}}
-    {{#has_ratings}}<div style="font-size:13px;margin-top:6px;"><span class="gmail-screen"><span class="gmail-diff">{{#imdb_rating}}<span style="background:#f5c518;color:#000000;font-weight:700;border-radius:4px;padding:1px 5px;">IMDb</span> {{imdb_rating}}&nbsp;&nbsp;{{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} {{rt_critic}}%&nbsp;&nbsp;{{/rt_critic}}{{#rt_audience}}{{#rt_audience_fresh}}🍿{{/rt_audience_fresh}}{{^rt_audience_fresh}}🥤{{/rt_audience_fresh}} {{rt_audience}}%{{/rt_audience}}</span></span></div>{{/has_ratings}}
+    {{#has_ratings}}<div style="font-size:13px;margin-top:6px;">{{#imdb_rating}}<span style="background-color:#f5c518;background-image:linear-gradient(#f5c518,#f5c518);color:#000000;font-weight:700;border-radius:4px;padding:1px 5px;"><span class="gmail-screen"><span class="gmail-diff">IMDb</span></span></span> <span class="gmail-screen"><span class="gmail-diff">{{imdb_rating}}</span></span>&nbsp;&nbsp;{{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_critic}}%</span></span>&nbsp;&nbsp;{{/rt_critic}}{{#rt_audience}}{{#rt_audience_fresh}}🍿{{/rt_audience_fresh}}{{^rt_audience_fresh}}🥤{{/rt_audience_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_audience}}%</span></span>{{/rt_audience}}</div>{{/has_ratings}}
     {{#overview}}<div style="font-size:13px;line-height:1.5;color:{{muted_color}};margin-top:8px;"><span class="gmail-screen"><span class="gmail-diff">{{overview}}</span></span></div>{{/overview}}
-    {{#has_episodes}}<div style="margin-top:8px;">{{#episodes}}<div style="font-size:13px;padding:2px 0;"><span class="gmail-screen"><span class="gmail-diff">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}<span style="color:{{accent_color}};">{{episode_code}}</span> {{episode_name}}{{#url}}</a>{{/url}}{{#runtime}} <span style="color:{{muted_color}};">· {{runtime}}</span>{{/runtime}}</span></span></div>{{/episodes}}</div>{{/has_episodes}}
+    {{#has_episodes}}<div style="margin-top:8px;">{{#episodes}}<div style="font-size:13px;padding:2px 0;">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}<span style="color:{{accent_color}};">{{episode_code}}</span> <span class="gmail-screen"><span class="gmail-diff">{{episode_name}}</span></span>{{#url}}</a>{{/url}}{{#runtime}} <span class="gmail-screen"><span class="gmail-diff"><span style="color:{{muted_color}};">· {{runtime}}</span></span></span>{{/runtime}}</div>{{/episodes}}</div>{{/has_episodes}}
   </td>
 </tr>
 </table>
@@ -98,13 +98,13 @@ const designedHTMLTemplate = `<!doctype html>
 <tr>
   {{#cells}}
   <td width="50%" valign="top" style="padding:0 5px 10px 5px;overflow:hidden;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:12px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:12px;">
     <tr><td style="padding:8px;">
-      <div class="pair-poster" style="height:{{pair_poster_height}}px;overflow:hidden;border-radius:8px;background-color:{{background_color}};background-image:linear-gradient({{background_color}},{{background_color}});">{{#poster}}{{#url}}<a href="{{url}}">{{/url}}<img src="{{poster}}" width="{{pair_width}}" height="{{pair_poster_height}}" alt="" style="display:block;width:100%;height:100%;object-fit:cover;border:0;">{{#url}}</a>{{/url}}{{/poster}}</div>
-      {{#pair_pick_line}}<div style="height:24px;line-height:24px;overflow:hidden;margin-top:6px;"><span class="gmail-screen"><span class="gmail-diff">{{#pick_label}}<span style="display:inline-block;vertical-align:middle;padding:2px 8px;border-radius:999px;background:{{accent_color}};color:{{accent_text_color}};font-size:10px;line-height:14px;font-weight:700;">{{pick_label}}</span>{{/pick_label}}</span></span></div>{{/pair_pick_line}}
+      <div class="pair-poster" style="height:{{pair_poster_height}}px;overflow:hidden;border-radius:8px;background-image:linear-gradient({{background_color}},{{background_color}});">{{#poster}}{{#url}}<a href="{{url}}">{{/url}}<img src="{{poster}}" width="{{pair_width}}" height="{{pair_poster_height}}" alt="" style="display:block;width:100%;height:100%;object-fit:cover;border:0;">{{#url}}</a>{{/url}}{{/poster}}</div>
+      {{#pair_pick_line}}<div style="height:24px;line-height:24px;overflow:hidden;margin-top:6px;">{{#pick_label}}<span style="display:inline-block;vertical-align:middle;padding:2px 8px;border-radius:999px;background-color:{{accent_color}};background-image:linear-gradient({{accent_color}},{{accent_color}});color:{{accent_text_color}};font-size:10px;line-height:14px;font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{pick_label}}</span></span></span>{{/pick_label}}</div>{{/pair_pick_line}}
       <div style="height:{{pair_title_height}}px;overflow:hidden;overflow-wrap:anywhere;margin-top:6px;font-size:{{pair_title_px}}px;line-height:{{pair_title_line}}px;font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}{{name}}{{#url}}</a>{{/url}}{{#year}} <span style="color:{{muted_color}};font-weight:400;">({{year}})</span>{{/year}}</span></span></div>
-      {{#pair_badge_line}}<div style="height:16px;overflow:hidden;margin-top:4px;font-size:{{pair_small_px}}px;line-height:16px;color:{{accent_color}};font-weight:600;word-break:break-all;"><span class="gmail-screen"><span class="gmail-diff">{{badge}}</span></span></div>{{/pair_badge_line}}
-      {{#pair_ratings_line}}<div style="height:18px;overflow:hidden;margin-top:4px;font-size:{{pair_small_px}}px;line-height:18px;"><span class="gmail-screen"><span class="gmail-diff">{{#has_ratings}}{{#imdb_rating}}<span style="background:#f5c518;color:#000000;font-weight:700;border-radius:4px;padding:0 4px;">IMDb</span> {{imdb_rating}} {{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} {{rt_critic}}%{{/rt_critic}}{{/has_ratings}}</span></span></div>{{/pair_ratings_line}}
+      {{#pair_badge_line}}<div style="height:16px;overflow:hidden;margin-top:4px;font-size:{{pair_small_px}}px;line-height:16px;color:{{accent_color}};font-weight:600;word-break:break-all;">{{badge}}</div>{{/pair_badge_line}}
+      {{#pair_ratings_line}}<div style="height:18px;overflow:hidden;margin-top:4px;font-size:{{pair_small_px}}px;line-height:18px;">{{#has_ratings}}{{#imdb_rating}}<span style="background-color:#f5c518;background-image:linear-gradient(#f5c518,#f5c518);color:#000000;font-weight:700;border-radius:4px;padding:0 4px;"><span class="gmail-screen"><span class="gmail-diff">IMDb</span></span></span> <span class="gmail-screen"><span class="gmail-diff">{{imdb_rating}}</span></span> {{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_critic}}%</span></span>{{/rt_critic}}{{/has_ratings}}</div>{{/pair_ratings_line}}
     </td></tr>
     </table>
   </td>
@@ -122,16 +122,16 @@ const designedHTMLTemplate = `<!doctype html>
 {{#grid_rows}}
 <tr>
   {{#cells}}
-  <td width="{{cell_percent}}" valign="top" style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:12px;padding:8px;">
+  <td width="{{cell_percent}}" valign="top" style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:12px;padding:8px;">
     {{#url}}<a href="{{url}}" style="text-decoration:none;color:{{text_color}};">{{/url}}
     {{#poster}}<img src="{{poster}}" width="{{cell_width}}" alt="" style="display:block;width:100%;height:auto;border-radius:8px;border:0;">{{/poster}}
-    {{^poster}}<div style="height:{{cell_height}}px;border-radius:8px;background:{{background_color}};"></div>{{/poster}}
-    {{#pick_label}}<div style="margin-top:8px;"><span class="gmail-screen"><span class="gmail-diff"><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:{{accent_color}};color:{{accent_text_color}};font-size:10px;font-weight:700;">{{pick_label}}</span></span></span></div>{{/pick_label}}
+    {{^poster}}<div style="height:{{cell_height}}px;border-radius:8px;background-image:linear-gradient({{background_color}},{{background_color}});"></div>{{/poster}}
+    {{#pick_label}}<div style="margin-top:8px;"><span style="display:inline-block;padding:1px 7px;border-radius:999px;background-color:{{accent_color}};background-image:linear-gradient({{accent_color}},{{accent_color}});color:{{accent_text_color}};font-size:10px;font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{pick_label}}</span></span></span></div>{{/pick_label}}
     <div style="font-size:14px;font-weight:700;line-height:1.3;color:{{text_color}};margin-top:8px;"><span class="gmail-screen"><span class="gmail-diff">{{name}}{{#year}} <span style="color:{{muted_color}};font-weight:400;">({{year}})</span>{{/year}}</span></span></div>
     {{#url}}</a>{{/url}}
-    {{#badge}}<div style="font-size:12px;color:{{accent_color}};font-weight:600;margin-top:3px;"><span class="gmail-screen"><span class="gmail-diff">{{badge}}</span></span></div>{{/badge}}
+    {{#badge}}<div style="font-size:12px;color:{{accent_color}};font-weight:600;margin-top:3px;">{{badge}}</div>{{/badge}}
     {{#detail}}<div style="font-size:12px;color:{{muted_color}};margin-top:3px;"><span class="gmail-screen"><span class="gmail-diff">{{detail}}</span></span></div>{{/detail}}
-    {{#has_ratings}}<div style="font-size:12px;margin-top:5px;"><span class="gmail-screen"><span class="gmail-diff">{{#imdb_rating}}<span style="background:#f5c518;color:#000000;font-weight:700;border-radius:4px;padding:0 4px;">IMDb</span> {{imdb_rating}} {{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} {{rt_critic}}% {{/rt_critic}}{{#rt_audience}}{{#rt_audience_fresh}}🍿{{/rt_audience_fresh}}{{^rt_audience_fresh}}🥤{{/rt_audience_fresh}} {{rt_audience}}%{{/rt_audience}}</span></span></div>{{/has_ratings}}
+    {{#has_ratings}}<div style="font-size:12px;margin-top:5px;">{{#imdb_rating}}<span style="background-color:#f5c518;background-image:linear-gradient(#f5c518,#f5c518);color:#000000;font-weight:700;border-radius:4px;padding:0 4px;"><span class="gmail-screen"><span class="gmail-diff">IMDb</span></span></span> <span class="gmail-screen"><span class="gmail-diff">{{imdb_rating}}</span></span> {{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_critic}}%</span></span> {{/rt_critic}}{{#rt_audience}}{{#rt_audience_fresh}}🍿{{/rt_audience_fresh}}{{^rt_audience_fresh}}🥤{{/rt_audience_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_audience}}%</span></span>{{/rt_audience}}</div>{{/has_ratings}}
   </td>
   {{/cells}}
   {{#fill}}<td width="{{cell_percent}}"></td>{{/fill}}
@@ -143,22 +143,22 @@ const designedHTMLTemplate = `<!doctype html>
 
 {{#is_cards}}{{#items}}
 <tr><td style="padding:0 0 14px 0;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;overflow:hidden;">
-  <tr><td {{#backdrop_bg}}background="{{backdrop_bg}}" {{/backdrop_bg}}style="padding:20px;background-color:{{card_color}};background-image:linear-gradient({{card_color}},{{card_color}});{{#backdrop_bg}}background-image:url('{{backdrop_bg}}');background-size:cover;background-position:center;{{/backdrop_bg}}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-image:linear-gradient({{card_color}},{{card_color}});border-radius:14px;overflow:hidden;">
+  <tr><td {{#backdrop_bg}}background="{{backdrop_bg}}" {{/backdrop_bg}}style="padding:20px;background-image:linear-gradient({{card_color}},{{card_color}});{{#backdrop_bg}}background-image:url('{{backdrop_bg}}');background-size:cover;background-position:center;{{/backdrop_bg}}">
     {{#poster}}<img src="{{poster}}" alt="" width="112" style="display:block;width:112px;border-radius:8px;border:0;margin-bottom:14px;">{{/poster}}
-    {{#pick_label}}<div style="margin-bottom:6px;"><span class="gmail-screen"><span class="gmail-diff"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background:{{accent_color}};color:{{accent_text_color}};font-size:11px;font-weight:700;letter-spacing:0.3px;">{{pick_label}}</span></span></span></div>{{/pick_label}}
+    {{#pick_label}}<div style="margin-bottom:6px;"><span style="display:inline-block;padding:2px 9px;border-radius:999px;background-color:{{accent_color}};background-image:linear-gradient({{accent_color}},{{accent_color}});color:{{accent_text_color}};font-size:11px;font-weight:700;letter-spacing:0.3px;"><span class="gmail-screen"><span class="gmail-diff">{{pick_label}}</span></span></span></div>{{/pick_label}}
     <div style="font-size:20px;font-weight:700;line-height:1.3;"><span class="gmail-screen"><span class="gmail-diff">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}{{name}}{{#url}}</a>{{/url}}{{#year}} <span style="font-weight:400;color:{{muted_color}};">({{year}})</span>{{/year}}</span></span></div>
     {{#detail}}<div style="font-size:13px;color:{{muted_color}};margin-top:4px;"><span class="gmail-screen"><span class="gmail-diff">{{detail}}</span></span></div>{{/detail}}
-    {{#has_ratings}}<div style="font-size:13px;margin-top:8px;"><span class="gmail-screen"><span class="gmail-diff">{{#imdb_rating}}<span style="background:#f5c518;color:#000000;font-weight:700;border-radius:4px;padding:1px 5px;">IMDb</span> {{imdb_rating}}&nbsp;&nbsp;{{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} {{rt_critic}}%&nbsp;&nbsp;{{/rt_critic}}{{#rt_audience}}{{#rt_audience_fresh}}🍿{{/rt_audience_fresh}}{{^rt_audience_fresh}}🥤{{/rt_audience_fresh}} {{rt_audience}}%{{/rt_audience}}</span></span></div>{{/has_ratings}}
-    {{#badge}}<div style="display:inline-block;margin-top:10px;padding:4px 10px;border-radius:999px;background:{{accent_color}};color:{{accent_text_color}};font-size:12px;font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{badge}}</span></span></div>{{/badge}}
-    {{#tagline}}<div style="font-size:14px;font-style:italic;color:{{accent_color}};margin-top:10px;"><span class="gmail-screen"><span class="gmail-diff">{{tagline}}</span></span></div>{{/tagline}}
+    {{#has_ratings}}<div style="font-size:13px;margin-top:8px;">{{#imdb_rating}}<span style="background-color:#f5c518;background-image:linear-gradient(#f5c518,#f5c518);color:#000000;font-weight:700;border-radius:4px;padding:1px 5px;"><span class="gmail-screen"><span class="gmail-diff">IMDb</span></span></span> <span class="gmail-screen"><span class="gmail-diff">{{imdb_rating}}</span></span>&nbsp;&nbsp;{{/imdb_rating}}{{#rt_critic}}{{#rt_critic_fresh}}🍅{{/rt_critic_fresh}}{{^rt_critic_fresh}}🤢{{/rt_critic_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_critic}}%</span></span>&nbsp;&nbsp;{{/rt_critic}}{{#rt_audience}}{{#rt_audience_fresh}}🍿{{/rt_audience_fresh}}{{^rt_audience_fresh}}🥤{{/rt_audience_fresh}} <span class="gmail-screen"><span class="gmail-diff">{{rt_audience}}%</span></span>{{/rt_audience}}</div>{{/has_ratings}}
+    {{#badge}}<div style="display:inline-block;margin-top:10px;padding:4px 10px;border-radius:999px;background-color:{{accent_color}};background-image:linear-gradient({{accent_color}},{{accent_color}});color:{{accent_text_color}};font-size:12px;font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{badge}}</span></span></div>{{/badge}}
+    {{#tagline}}<div style="font-size:14px;font-style:italic;color:{{accent_color}};margin-top:10px;">{{tagline}}</div>{{/tagline}}
     {{#overview}}<div style="font-size:14px;line-height:1.55;margin-top:10px;"><span class="gmail-screen"><span class="gmail-diff">{{overview}}</span></span></div>{{/overview}}
     {{#cast}}<div style="font-size:12px;color:{{muted_color}};margin-top:10px;"><span class="gmail-screen"><span class="gmail-diff">{{t_starring}} {{cast}}</span></span></div>{{/cast}}
   </td></tr>
   {{#has_episodes}}<tr><td style="padding:0 20px 18px 20px;">
     {{#episodes}}
     <div style="border-top:1px solid {{divider_color}};padding-top:12px;margin-top:12px;">
-      <div style="font-size:15px;font-weight:700;"><span class="gmail-screen"><span class="gmail-diff">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}<span style="color:{{accent_color}};">{{episode_code}}</span> · {{episode_name}}{{#url}}</a>{{/url}}</span></span></div>
+      <div style="font-size:15px;font-weight:700;">{{#url}}<a href="{{url}}" style="color:{{text_color}};text-decoration:none;">{{/url}}<span style="color:{{accent_color}};">{{episode_code}}</span> <span class="gmail-screen"><span class="gmail-diff">· {{episode_name}}</span></span>{{#url}}</a>{{/url}}</div>
       <div style="font-size:12px;color:{{muted_color}};margin-top:3px;"><span class="gmail-screen"><span class="gmail-diff">{{#air_date}}{{t_aired}} {{air_date}}{{/air_date}}{{#runtime}} · {{runtime}}{{/runtime}}</span></span></div>
       {{#episode_synopsis}}<div style="font-size:14px;line-height:1.55;margin-top:6px;"><span class="gmail-screen"><span class="gmail-diff">{{episode_synopsis}}</span></span></div>{{/episode_synopsis}}
     </div>
