@@ -137,6 +137,9 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 		}
 		op.Errors = appendUnique(op.Errors, status)
 	}
+	if op.SameOrigin {
+		op.Errors = appendUnique(op.Errors, http.StatusForbidden)
+	}
 	if op.Class == ClassPublic {
 		return
 	}
@@ -631,6 +634,7 @@ func registerAll(reg *Registry) {
 	registerAdminPluginInventory(reg)
 	registerAdminPluginProvisioning(reg)
 	registerAdminPluginConfiguration(reg)
+	registerAdminPluginGroupMapping(reg)
 	registerAdminPluginLifecycle(reg)
 	registerAdminPluginUploads(reg)
 	registerAdminTelemetryParity(reg)
