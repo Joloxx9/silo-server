@@ -256,4 +256,4 @@ replace github.com/quic-go/quic-go => github.com/darthShadow/quic-go v0.66.0-shu
 
 replace tailscale.com => github.com/darthShadow/tailscale v1.106.1-shunpike.1
 
-replace github.com/Silo-Server/silo-plugin-sdk => github.com/Joloxx9/silo-plugin-sdk v0.39.1-collections.1
+replace github.com/Silo-Server/silo-plugin-sdk => github.com/Joloxx9/silo-plugin-sdk v0.40.1-collections.1
