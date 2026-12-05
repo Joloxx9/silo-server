@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/animeids"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -2186,6 +2187,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var aiSem chan struct{}
 	if deps.Config != nil {
 		aiClient = llm.NewClient(aiConfig(deps.Config))
+		if deps.DB != nil {
+			aiClient.SetUsageRecorder(usage.NewStore(deps.DB, slog.Default()))
+		}
 		aiSem = jobrunner.NewSemaphore(deps.Config.AI.MaxConcurrentJobs)
 		if deps.OnConfigChange != nil {
 			clientForReload := aiClient
@@ -4078,6 +4082,8 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 		AuthMode:        cfg.AI.AuthMode,
 		ReasoningEffort: cfg.AI.ReasoningEffort,
 		ServiceTier:     cfg.AI.ServiceTier,
+		ProviderID:      cfg.AI.TextProviderID,
+		ASRProviderID:   cfg.AI.SpeechProviderID,
 		BaseURL:         cfg.AI.BaseURL,
 		APIKey:          cfg.AI.APIKey,
 		ChatModel:       cfg.AI.ChatModel,
