@@ -182,8 +182,9 @@ constraint members when a policy constrained it, and â€” when a stored row won â
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and the four subtitle settings `playback.subtitle_language`,
+`playback.subtitle_mode`, `playback.show_forced_subtitles` and `playback.subtitle_appearance`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored
@@ -197,7 +198,8 @@ values; other clients see the new default on their next effective read. On a ser
 nodes, a node that can read its settings answers with the previous default for at most 10 seconds
 after the event, so a client that keeps what it read should read once more after that. The server
 applies the same value wherever it reads the setting itself, such as the Next Up row and ordering in
-home sections and in Jellyfin `/Shows/NextUp`.
+home sections and in Jellyfin `/Shows/NextUp`. A new profile receives the subtitle settings'
+administrator defaults as its own stored profile values, which the creating request can replace.
 
 ### Batch effective resolution
 

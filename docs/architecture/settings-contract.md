@@ -105,8 +105,16 @@ source `default`: clients that only know the contract default keep treating it
 as inherited, and an explicit value at any scope, including one equal to the
 default, still wins. A stored administrator default the schema no longer
 accepts, or one that cannot be read, falls back to `default_value` rather than
-failing the read. `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first` declare it.
+failing the read. `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first`, `playback.subtitle_language`,
+`playback.subtitle_mode`, `playback.show_forced_subtitles` and
+`playback.subtitle_appearance` declare it.
+
+The four subtitle settings are a fork addition. A new profile also receives
+their administrator defaults as its own stored profile values, written by
+`internal/userstore/pgstore` in the transaction that creates the profile, and
+values the creating request sets replace them. The server's own subtitle pick
+treats source `default` as nothing chosen, so only a stored value reaches it.
 
 Only resolvers built with `WithAdminDefaults` read administrator defaults. Each
 node builds one `config.AdminDefaults` in `cmd/silo` and passes it to every

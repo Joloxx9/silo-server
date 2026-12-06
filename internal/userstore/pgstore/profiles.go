@@ -100,7 +100,7 @@ func createProfile(
 	if err := replaceProfileAllowedLibraries(ctx, exec, userID, p.ID, p.AllowedLibraryIDs); err != nil {
 		return err
 	}
-	return nil
+	return seedProfileAdminDefaults(ctx, exec, userID, p.ID)
 }
 
 func (s *PostgresUserStore) GetProfile(ctx context.Context, id string) (*userstore.Profile, error) {

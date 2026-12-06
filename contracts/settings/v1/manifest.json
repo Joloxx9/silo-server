@@ -430,6 +430,7 @@
       ],
       "value_schema": { "type": "language_tag", "nullable": true },
       "default_value": null,
+      "admin_default": true,
       "category": "playback",
       "label": "Preferred subtitle language",
       "description": "Choose which subtitle language Silo should prefer first.",
@@ -459,6 +460,7 @@
         ]
       },
       "default_value": "auto",
+      "admin_default": true,
       "category": "playback",
       "label": "Subtitles",
       "description": "When Silo should turn subtitles on.",
@@ -479,6 +481,7 @@
       ],
       "value_schema": { "type": "boolean" },
       "default_value": true,
+      "admin_default": true,
       "category": "playback",
       "label": "Show forced subtitles",
       "description": "Show subtitles for foreign-language dialogue even when subtitles are off.",
@@ -504,6 +507,7 @@
         "textOutlineColor": "#000000",
         "position": "bottom"
       },
+      "admin_default": true,
       "category": "playback",
       "label": "Subtitle appearance",
       "description": "How subtitles are drawn during playback.",
