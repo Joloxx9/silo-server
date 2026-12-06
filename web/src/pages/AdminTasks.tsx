@@ -372,6 +372,8 @@ export default function AdminTasks() {
         subtitle={t("web.admin.tasks.page.subtitle")}
       />
 
+      <AdminSubtitleAIJobs />
+
       {isLoading && (
         <p className="text-muted-foreground text-sm">{t("web.admin.tasks.page.loading")}</p>
       )}
@@ -398,8 +400,6 @@ export default function AdminTasks() {
           </div>
         </div>
       ))}
-
-      <AdminSubtitleAIJobs />
     </div>
   );
 }
