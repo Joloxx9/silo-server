@@ -10,6 +10,7 @@
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
+./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
@@ -373,6 +374,7 @@
 ./internal/api/handlers TestRemoveHistoryHidesEpisodesWithoutLibraryFilePostgres
 ./internal/api/handlers TestHistoryImportProfileAuthorizationDB
 ./internal/api/handlers TestParentUnwatchClearsEpisodesWithoutLibraryFilePostgres
+./internal/api/handlers TestMarkingMultiEpisodeRowCoversItsFoldedEpisodesPostgres
 ./internal/api/handlers TestAudiobookMarkListenedPostgres
 ./internal/api/handlers TestAudiobookMarkListenedBoundariesPostgres
 ./internal/auth TestUserRepositoryUpdateAccessGroupIDDB
@@ -858,11 +860,13 @@
 ./internal/userstore/pgstore TestPostgresProgressPage
 ./internal/userstore/pgstore TestPostgresAdminSettingValuePages
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWritesOnlyTheDifference
+./internal/userstore/pgstore TestPostgresCollectionAppend
+./internal/userstore/pgstore TestPostgresCollectionSortPreferenceList
 ./internal/userstore/pgstore TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWaitsOutADelete
 ./internal/userstore/pgstore TestPostgresItemUserFlagsMatchesPerTableReads
 
-# Intro analysis state timestamps and config-hash isolation.
+# Intro analysis state timestamps, config-hash isolation, and unsettling.
 ./internal/intromarkers TestSeasonStateIsKeyedByAnalysisHashPostgres
 
 # The nightly episode pass loads whole seasons a page at a time.
@@ -949,12 +953,15 @@
 ./internal/activitylog TestSelfServiceDomainRowsDB
 ./internal/api/handlers TestProfileAuditDB
 ./internal/api/handlers TestProfileWritesQueueBehindAccountLockDB
+./internal/api/handlers TestAdminProfileWritesQueueBehindOwnershipTransferDB
+./internal/api/handlers TestAdminProfileLibraryWriteLetsLibraryPruneThroughDB
 ./internal/auth TestImpersonationAuditDB
 ./internal/auth TestOwnershipTransferAuditDB
 ./internal/auth TestPasswordChangeAuditDB
 ./internal/auth TestLoginSessionRevocationAuditDB
 ./internal/auth TestSessionRevocationQueuesBehindAccountLockDB
 ./internal/auth TestImpersonatedWritesQueueBehindOwnershipTransferDB
+./internal/userstore/pgstore TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB
 ./internal/auth TestAPIKeyAuditDB
 ./internal/passwordreset TestPasswordResetAuditDB
 ./internal/userstore/pgstore TestPostgresDeleteProfileAuditedSeesConcurrentUpdate
@@ -1363,12 +1370,17 @@
 # Server collections show a restricted viewer only the members it can open, and
 # leave out a collection whose members it can open none of (#2828).
 ./internal/api/handlers TestServerCollectionCountsFollowTheViewerDB
+# The libraries listed follow the filter passed in, not the request's scope,
+# so an administrator listing for another profile sees that profile's.
+./internal/api/handlers TestServerCollectionsFollowTheGivenFilterDB
 ./internal/api/handlers TestCollectionRowCardsFollowTheViewerDB
 ./internal/api/handlers TestCollectionRowCardsShowVisiblePersonalCollectionsDB
+./internal/api/handlers TestCollectionRowCardsCountPersonalRulesForTheRowProfileDB
 ./internal/api/handlers TestItemCollectionsDB
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
 ./internal/api/handlers TestLibraryCollectionEpisodeCardsNameTheirSeriesDB
+./internal/api/handlers TestCollectionPagesContinueFromShownMembersDB
 ./internal/sections TestRowOfCollectionsReferencesItsCollectionsPostgres
 
 # A scan that adds or removes titles refreshes the stored counts of the smart
@@ -1926,6 +1938,7 @@
 ./internal/issues TestSettledFilingRefIsReplacedDB
 ./internal/issues TestWithdrawnSourceFilesAgainUnderNewRefDB
 ./internal/issues TestFilingMarkNamesTheKeySentDB
+./internal/issues TestAdminGetFilesAndFoldersDB
 
 # Episode orders: a series without its own order merges providers by number
 # and lists only the numbering of the provider that numbers it, and the
@@ -1994,3 +2007,9 @@
 ./internal/auth TestProviderRecheckGroupAccessReleasesInactiveProviderDB
 ./internal/auth TestProviderRecheckGroupAccessSweepAndReleaseDB
 ./internal/api/handlers TestPluginUninstallRefusedMovesNoAccountDB
+
+# Admin-on-user reads: paged server collections, and a section preview that
+# skips watchlist promotion and shows the profile's metadata language.
+./internal/api/handlers TestPageLibraryServerCollectionsDB
+./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
+./internal/api/handlers TestPreviewAccountProfileSectionLocalizesForTheProfileDB
