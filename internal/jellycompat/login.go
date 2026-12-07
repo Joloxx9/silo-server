@@ -135,7 +135,9 @@ func (r *LoginResolver) Resolve(ctx context.Context, combinedUsername, password,
 		})
 	}
 
-	profile, err := selectProfile(accountUsername, requestedProfile, hasExplicitProfile, profiles)
+	// The typed name picks the profile named like it. A sign-in by email
+	// address names no profile, so the account's username picks it then.
+	profile, err := selectProfile([]string{accountUsername, user.Username}, requestedProfile, hasExplicitProfile, profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -418,23 +420,32 @@ func checkProfilePIN(ctx context.Context, store userstore.UserStore, profileID, 
 	return permit.Matches([]byte(profile.PINHash), []byte(pin))
 }
 
-func selectProfile(accountUsername, requestedProfile string, hasExplicitProfile bool, profiles []upstreamProfile) (upstreamProfile, error) {
+// selectProfile picks the profile a sign-in without an explicit one gets:
+// the one named like the first of accountNames that names any profile,
+// else the only profile without a PIN.
+func selectProfile(accountNames []string, requestedProfile string, hasExplicitProfile bool, profiles []upstreamProfile) (upstreamProfile, error) {
 	if hasExplicitProfile {
 		return selectNamedProfile(requestedProfile, profiles)
 	}
 
-	accountMatches := make([]upstreamProfile, 0, 1)
-	for _, profile := range profiles {
-		if strings.EqualFold(profile.Name, accountUsername) {
-			accountMatches = append(accountMatches, profile)
+	for _, accountName := range accountNames {
+		if accountName == "" {
+			continue
 		}
-	}
-	switch len(accountMatches) {
-	case 1:
-		return accountMatches[0], nil
-	case 0:
-	default:
-		return upstreamProfile{}, fmt.Errorf("%w: %s", ErrProfileAmbiguous, accountUsername)
+		accountMatches := make([]upstreamProfile, 0, 1)
+		for _, profile := range profiles {
+			if strings.EqualFold(profile.Name, accountName) {
+				accountMatches = append(accountMatches, profile)
+			}
+		}
+		switch len(accountMatches) {
+		case 0:
+			continue
+		case 1:
+			return accountMatches[0], nil
+		default:
+			return upstreamProfile{}, fmt.Errorf("%w: %s", ErrProfileAmbiguous, accountName)
+		}
 	}
 	if len(profiles) == 0 {
 		return upstreamProfile{}, ErrProfileRequired
