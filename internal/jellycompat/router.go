@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -109,7 +108,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	} else if deps.DB != nil {
 		subtitleRepo = subtitles.NewPgRepository(deps.DB, deps.SecretCipher)
 	}
-	itemsHandler := NewItemsHandler(deps.ContentService, deps.UserDataService, deps.IDCodec, deps.Config, deps.ImageCache, nextUpRepo, deps.BrowseRepo, deps.PersonRepo, deps.DetailSvc, deps.ItemRepo, deps.EpisodeRepo, deps.SeasonRepo, deps.AccessFilterFn, subtitleRepo)
+	itemsHandler := NewItemsHandler(deps.ContentService, deps.UserDataService, deps.IDCodec, deps.Config, nextUpRepo, deps.BrowseRepo, deps.PersonRepo, deps.DetailSvc, deps.ItemRepo, deps.EpisodeRepo, deps.SeasonRepo, deps.AccessFilterFn, subtitleRepo)
 	shownRatings := newShownRatings(deps.RatingSources)
 	itemsHandler.mapper.ratings = shownRatings
 	itemsHandler.storeProvider = deps.UserStoreProvider
@@ -144,8 +143,7 @@ func NewRouter(deps Dependencies) chi.Router {
 		sf.AdminDefaults = deps.AdminDefaults
 		itemsHandler.sectionsFetcher = sf
 	}
-	itemsHandler.posterPresigner = deps.PosterPresigner
-	itemsHandler.presignTTL = deps.PresignTTL
+	itemsHandler.libraryArtwork = deps.LibraryArtwork
 	itemsHandler.realtimeMonitoring = deps.RealtimeMonitoringEnabled
 	autoscanHandler := NewAutoscanHandler(deps.FolderRepo, deps.ScanQueue, deps.IDCodec, itemsHandler)
 	autoscanHandler.realtimeMonitoring = deps.RealtimeMonitoringEnabled
@@ -168,7 +166,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	if deps.ArtworkEditor != nil && adminAPIKeyAuth != nil {
 		// Poster managers written for Jellyfin (PosterFlow and similar)
 		// replace artwork through these routes with an admin API key.
-		artworkEdit := NewArtworkEditHandler(deps.ArtworkEditor, deps.IDCodec, deps.ImageCache)
+		artworkEdit := NewArtworkEditHandler(deps.ArtworkEditor, deps.IDCodec)
 		admin := r.With(adminAPIKeyAuth.RequireAdminAPIKey, rateLimit)
 		admin.Post(compatItemImageRoute, artworkEdit.HandleUploadImage)
 		admin.Post(compatItemImageIndexRoute, artworkEdit.HandleUploadImage)
@@ -257,7 +255,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	// Last: move requests run on the event bus's goroutine and read the
 	// handler's fields.
 	subscribeTranscodeMoveRequests(deps, playbackHandler)
-	imagesHandler := NewImagesHandler(deps.ContentService, deps.IDCodec, deps.SessionStore, deps.ImageCache, deps.PersonRepo, deps.DetailSvc, deps.ItemRepo, deps.FolderRepo, deps.SeasonRepo, deps.EpisodeRepo, deps.AccessFilterFn, deps.PosterPresigner, deps.PresignTTL, deps.JWTSecret, deps.HTTPClient)
+	imagesHandler := NewImagesHandler(deps.ContentService, deps.IDCodec, deps.SessionStore, deps.PersonRepo, deps.DetailSvc, deps.ItemRepo, deps.FolderRepo, deps.SeasonRepo, deps.EpisodeRepo, deps.AccessFilterFn, deps.LibraryArtwork, deps.JWTSecret, deps.HTTPClient)
 	if deps.DB != nil {
 		imagesHandler.extraRepo = catalog.NewExtraRepository(deps.DB)
 	}
@@ -266,6 +264,8 @@ func NewRouter(deps Dependencies) chi.Router {
 	imagesHandler.keyAuth = adminAPIKeyAuth
 	imagesHandler.frontendFS = deps.FrontendFS
 	imagesHandler.artworkStore = deps.ArtworkStore
+	imagesHandler.streamStored = deps.StreamStoredArtwork
+	imagesHandler.artworkRepair = deps.ArtworkRepair
 	userAvatars := newCompatUserAvatars(deps.SessionStore, deps.UserStoreProvider, deps.AvatarStore)
 	imagesHandler.userAvatars = userAvatars
 	authHandler.avatars = userAvatars
@@ -392,7 +392,7 @@ func NewRouter(deps Dependencies) chi.Router {
 			r.Get("/DisplayPreferences/{displayPreferencesId}", displayPrefsHandler.HandleGetDisplayPreferences)
 			r.Post("/DisplayPreferences/{displayPreferencesId}", displayPrefsHandler.HandleUpdateDisplayPreferences)
 			if deps.PersonRepo != nil {
-				personsHandler := NewPersonsHandler(deps.PersonRepo, deps.ContentService, deps.IDCodec, deps.ImageCache, deps.Config.JellyfinCompat.ServerID, deps.JWTSecret)
+				personsHandler := NewPersonsHandler(deps.PersonRepo, deps.ContentService, deps.IDCodec, deps.Config.JellyfinCompat.ServerID, deps.JWTSecret)
 				r.Get("/Persons", personsHandler.HandleGetPersons)
 				r.Get("/Persons/{name}", personsHandler.HandleGetPerson)
 			} else {
@@ -573,13 +573,6 @@ func withDefaults(deps Dependencies) Dependencies {
 	if deps.MediaSourceOwners != nil {
 		deps.IDCodec.SetMediaSourceOwnerLookup(deps.MediaSourceOwners)
 	}
-	if deps.ImageCache == nil {
-		cacheTTL := 24 * time.Hour
-		if deps.Config != nil && deps.Config.JellyfinCompat.SessionTTL > 0 {
-			cacheTTL = deps.Config.JellyfinCompat.SessionTTL
-		}
-		deps.ImageCache = NewImageCache(cacheTTL, deps.Now)
-	}
 	// Align the compat playback session's absolute lifetime with the absolute
 	// stream-token TTL (playback.MaxTokenTTL, 24h). This is an ABSOLUTE window
 	// from creation, not sliding/idle: the session need not outlive its token
@@ -622,10 +615,7 @@ func withDefaults(deps Dependencies) Dependencies {
 			deps.CatalogSearchProvider,
 		)
 		svc.catalogUserState = deps.Config != nil && deps.Config.UserDB.Backend != sqliteUserStoreBackend
-		if deps.PosterPresigner != nil {
-			svc.posterPresigner = deps.PosterPresigner
-			svc.presignTTL = deps.PresignTTL
-		}
+		svc.libraryArtwork = deps.LibraryArtwork
 		deps.ContentService = svc
 	}
 

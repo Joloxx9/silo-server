@@ -69,12 +69,11 @@ type ArtworkEditor interface {
 type ArtworkEditHandler struct {
 	editor ArtworkEditor
 	codec  *ResourceIDCodec
-	images *ImageCache
 }
 
 // NewArtworkEditHandler builds the handler; a nil editor answers 503.
-func NewArtworkEditHandler(editor ArtworkEditor, codec *ResourceIDCodec, images *ImageCache) *ArtworkEditHandler {
-	return &ArtworkEditHandler{editor: editor, codec: codec, images: images}
+func NewArtworkEditHandler(editor ArtworkEditor, codec *ResourceIDCodec) *ArtworkEditHandler {
+	return &ArtworkEditHandler{editor: editor, codec: codec}
 }
 
 // artworkTarget is the catalog object a route ID names.
@@ -164,7 +163,7 @@ func (h *ArtworkEditHandler) HandleUploadImage(w http.ResponseWriter, r *http.Re
 	} else {
 		err = h.editor.UploadItemImage(r.Context(), target.contentID, slot, data)
 	}
-	h.finish(w, r, routeID, err)
+	h.finish(w, r, err)
 }
 
 // HandleDeleteImage serves DELETE /Items/{id}/Images/{type}[/{index}]. Silo
@@ -201,7 +200,7 @@ func (h *ArtworkEditHandler) HandleDeleteImage(w http.ResponseWriter, r *http.Re
 	} else {
 		err = h.editor.ResetItemImage(r.Context(), target.contentID, slot)
 	}
-	h.finish(w, r, routeID, err)
+	h.finish(w, r, err)
 }
 
 // HandleRefresh serves POST /Items/{id}/Refresh. Jellyfin clients call it
@@ -287,15 +286,13 @@ func (h *ArtworkEditHandler) HandleRemoteImages(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, result)
 }
 
-// finish answers an artwork change. A change that took drops this node's
-// cached image URLs for the route, so the next untagged image request reads
-// the new artwork.
-func (h *ArtworkEditHandler) finish(w http.ResponseWriter, r *http.Request, routeID string, err error) {
+// finish answers an artwork change. Image tags derive from the stored image
+// path, so the next image request already reads the new artwork.
+func (h *ArtworkEditHandler) finish(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {
 		writeArtworkEditError(w, r, err)
 		return
 	}
-	h.images.ForgetRoute(routeID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

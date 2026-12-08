@@ -1397,8 +1397,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 			progressHandler.EpisodeLookup = episodeRepo
 		}
 		collectionHandler = handlers.NewCollectionHandler(deps.UserStoreProvider)
+		// Without a database the reservation stays nil and poster uploads are
+		// refused rather than written unreserved.
+		var artworkReservations *catalog.ArtworkReservations
 		if deps.DB != nil {
 			collectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
+			artworkReservations = catalog.NewArtworkReservations(deps.DB)
+			collectionHandler.ArtworkReservations = artworkReservations
 		}
 		collectionHandler.ArtworkStore = deps.Blobs.Assets
 		collectionHandler.ArtworkResolver = deps.ArtworkResolver
@@ -1424,6 +1429,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				deps.FrontendFS,
 			)
 			userImportHandler.ArtworkStore = deps.Blobs.Assets
+			if artworkReservations != nil {
+				userImportHandler.ArtworkReservations = artworkReservations
+			}
 			userImportHandler.ArtworkResolver = deps.ArtworkResolver
 			if lists, ok := deps.WatchProviderService.(interface {
 				MDBListProfileLists() *watchsync.MDBListProfileLists
@@ -2437,6 +2445,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nil,
 		)
 		libraryCollectionHandler.ArtworkStore = deps.Blobs.Assets
+		libraryCollectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 		libraryCollectionHandler.ArtworkResolver = deps.ArtworkResolver
 		libraryCollectionHandler.ArtworkSigner = deps.ArtworkSigner
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
