@@ -53,6 +53,7 @@ export default function SeasonCarousel({ seasons, libraryId }: SeasonCarouselPro
                   to={seasonHref}
                   prefetchOn="intent"
                   onPrefetch={() => prefetchSeason(season.content_id)}
+                  itemType="season"
                   className="media-card-image relative block aspect-[2/3] overflow-hidden rounded-xl"
                 >
                   {season.poster_url ? (
@@ -117,6 +118,7 @@ export default function SeasonCarousel({ seasons, libraryId }: SeasonCarouselPro
               <ViewTransitionLink
                 to={seasonHref}
                 onPrefetch={() => prefetchSeason(season.content_id)}
+                itemType="season"
                 className="block px-0.5 pt-1.5"
               >
                 <div dir="auto" className="bidi-text truncate text-[0.8125rem] font-semibold">

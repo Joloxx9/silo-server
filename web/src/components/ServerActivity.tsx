@@ -170,14 +170,32 @@ function useDelayedConnectionProblem(connectionState: RealtimeConnectionState) {
   return isNonLive && connectionProblemState;
 }
 
-export default function ServerActivity(props: ServerActivityProps) {
-  // The sidebar mounts this for an admin outside the admin layout, so its text may not have loaded.
-  return useAdminMessages({ optional: true }) ? <ServerActivityContent {...props} /> : null;
+export default function ServerActivity({ hideWhenEmpty = false, className }: ServerActivityProps) {
+  // Mounted on non-admin pages for admins with `hideWhenEmpty`; check activity
+  // before requesting the admin locale chunk so an idle Home screen never
+  // downloads admin translations.
+  const [open, setOpen] = useState(false);
+  const data = useServerActivityData();
+  const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
+  const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
+  if (!needsDisplay || !adminReady) return null;
+  return (
+    <ServerActivityContent className={className} data={data} open={open} onOpenChange={setOpen} />
+  );
 }
 
-function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActivityProps) {
+function ServerActivityContent({
+  className,
+  data,
+  open,
+  onOpenChange: setOpen,
+}: {
+  className?: string;
+  data: ReturnType<typeof useServerActivityData>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const location = useLocation();
 
   const {
@@ -194,16 +212,13 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
     activePreparations,
     subtitleAIAvailable,
     subtitleAIJobs,
-  } = useServerActivityData();
+  } = data;
   const tx = useSubtitleAiJobsText();
   const showConnectionProblem = useDelayedConnectionProblem(connectionState);
   const visibleActiveScans = activeScans.slice(0, MAX_ACTIVITY_SCAN_ROWS);
   const hiddenActiveScanCount = activeScans.length - visibleActiveScans.length;
   const activeScansMayBeTruncated = activeScans.length >= ACTIVE_SCAN_SNAPSHOT_LIMIT;
   const totalActiveLabel = formatBadgeCount(totalActive, activeScansMayBeTruncated);
-
-  // Keep mounted while popover is open so Radix can animate closed
-  if (hideWhenEmpty && totalActive === 0 && !open) return null;
 
   return (
     <PopoverPrimitive.Root key={location.pathname} open={open} onOpenChange={setOpen}>
