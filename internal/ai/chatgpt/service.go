@@ -840,6 +840,15 @@ func (s *Service) Disconnect(ctx context.Context, clientID string) (bool, error)
 		}
 		a := &c.Accounts[i]
 		departing = *a
+		if c.Active == clientID {
+			c.Active = ""
+		}
+		// Fork: an account already signed out holds nothing to revoke or keep,
+		// so disconnecting it again removes it from the account list.
+		if a.RefreshToken == "" && a.NeedsLogin && a.DisconnectID == "" {
+			c.Accounts = slices.Delete(c.Accounts, i, i+1)
+			return nil
+		}
 		a.AccessToken, a.IDToken, a.Scopes = "", "", ""
 		a.ExpiresAt = time.Time{}
 		a.NeedsLogin = true
