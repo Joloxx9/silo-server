@@ -2,6 +2,7 @@ package newsletter
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"regexp"
 	"sort"
@@ -104,6 +105,9 @@ func (s *imageSet) ref(raw string) string {
 		return ""
 	}
 	if s.preview {
+		if img, ok := staticImages[raw]; ok {
+			return "data:" + img.ContentType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)
+		}
 		// The admin's browser is on Silo's own origin, so a path relative to
 		// the server loads there even when the API handed out an internal URL.
 		if s.internalBase != "" && strings.HasPrefix(raw, s.internalBase) {
@@ -147,6 +151,12 @@ func Render(ctx context.Context, env RenderEnv, entries []Entry, fetch func(cont
 		for i, cid := range uniqueCIDs(out.HTML) {
 			raw := images.byCID[cid]
 			if img, ok := cache[cid]; ok {
+				out.Images = append(out.Images, img)
+				continue
+			}
+			if img, ok := staticImages[raw]; ok {
+				img.CID = cid
+				cache[cid] = img
 				out.Images = append(out.Images, img)
 				continue
 			}
@@ -330,6 +340,7 @@ func buildData(env RenderEnv, entries []Entry, images *imageSet, withImages bool
 
 	data := map[string]any{
 		"server_name":          env.ServerName,
+		"imdb_logo":            img(imdbLogoRef),
 		"server_url":           env.PublicURL,
 		"date":                 l.date(now),
 		"short_date":           l.shortDate(now),
