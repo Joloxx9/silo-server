@@ -16,7 +16,6 @@ import (
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
 
 const (
@@ -522,7 +521,7 @@ func normalizeDetectedLanguage(reported string) string {
 	if reported == "" {
 		return ""
 	}
-	if code, err := subtitles.NormalizeLanguageCode(reported); err == nil {
+	if code := lang.TranslationTag(reported); code != "" {
 		return code
 	}
 	return aitranslate.LanguageCodeFromName(reported)

@@ -756,6 +756,7 @@
 ./internal/blobgc TestCollectorDeletesFromTheNamespaceStoreS3DB
 ./internal/subtitles/subsync TestExternalTimingAndJobsPostgres
 ./internal/subtitles/ai TestReusableJobRequiresAStoredResultPostgres
+./internal/subtitles/ai TestTranslateQuotaCountsBilledFailuresPostgres
 ./migrations TestSubtitleTimingFileReplacePostgres
 ./internal/api TestSubtitleMediaResolverMovieAndEpisodeDB
 ./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
@@ -830,6 +831,7 @@
 ./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
 ./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
 ./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
+./internal/requests TestAvailableRequestedContentIDsDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.

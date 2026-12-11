@@ -2365,6 +2365,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
 		}
+		if requestSvc != nil {
+			sectionFetcher.RequestedTitles = requestSvc
+		}
 		sectionFetcher.CollectionRepo = catalog.NewLibraryCollectionRepository(deps.DB)
 		sectionFetcher.NextUpRepo = catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
 		sectionFetcher.AudiobookNextRepo = catalog.NewAudiobookNextRepository(deps.DB)
@@ -3509,7 +3512,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if sectionHandler != nil {
 		v2deps.HomeSections = sectionHandler
 	}
-	v2deps.Recipes = &handlers.RecipeHandler{}
+	recipeHandler := &handlers.RecipeHandler{}
+	if requestSvc != nil {
+		recipeHandler.RequestsEnabled = requestSvc.RequestsEnabled
+	}
+	v2deps.Recipes = recipeHandler
 	if personalDataHandler != nil && itemsHandler != nil {
 		v2deps.PersonalLists = personalDataHandler
 		v2deps.NotInterested = personalDataHandler
