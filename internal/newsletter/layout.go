@@ -433,7 +433,7 @@ func (l lang) layoutLabels() map[string]string {
 		return map[string]string{
 			"t_movies": "Nowe filmy", "t_shows": "Nowe odcinki i seriale", "t_popular": "Najpopularniejsze na serwerze",
 			"t_your_day": "Twój dzień", "t_your_week": "Twój tydzień", "t_watched": "oglądania",
-			"t_top_show": "Najczęściej oglądany serial:", "t_recently": "Ostatnio:",
+			"t_top_show": "Najczęściej oglądany przez Ciebie serial:", "t_recently": "Ostatnio:",
 			"t_no_plays_day":  "Dziś nie było seansów — poniżej nowości, od których warto zacząć.",
 			"t_no_plays_week": "W tym tygodniu nie było seansów — poniżej nowości, od których warto zacząć.",
 			"t_quiet_day":     "Dziś nie pojawiło się nic nowego. To dobry moment, żeby nadrobić zaległości!",

@@ -15,7 +15,7 @@ const plTextTemplate = `{{header_title}}
 ==== {{#is_daily}}Twój dzień{{/is_daily}}{{^is_daily}}Twój tydzień{{/is_daily}} ({{recap_period}}) ====
 {{#personal_has_activity}}
 Obejrzane {{personal_watch_time}}: {{personal_movies}} {{personal_movies_label}}, {{personal_episodes}} {{personal_episodes_label}}
-{{#personal_top_show}}Najczęściej oglądany serial: {{personal_top_show}} ({{personal_top_show_label}}){{/personal_top_show}}
+{{#personal_top_show}}Najczęściej oglądany przez Ciebie serial: {{personal_top_show}} ({{personal_top_show_label}}){{/personal_top_show}}
 {{#has_personal_recent}}Ostatnio: {{#personal_recent}}{{name}}{{^is_last}}, {{/is_last}}{{/personal_recent}}{{/has_personal_recent}}
 {{/personal_has_activity}}
 {{^personal_has_activity}}Jeszcze nic nie obejrzane. Poniżej coś na początek.{{/personal_has_activity}}
@@ -107,7 +107,7 @@ const plHTMLTemplate = `<!doctype html>
           <td width="33%" valign="top" style="padding:4px;"><div style="font-size:22px;font-weight:700;">{{personal_movies}}</div><div style="font-size:13px;color:{{muted_color}};">{{personal_movies_label}}</div></td>
           <td width="33%" valign="top" style="padding:4px;"><div style="font-size:22px;font-weight:700;">{{personal_episodes}}</div><div style="font-size:13px;color:{{muted_color}};">{{personal_episodes_label}}</div></td>
         </tr></table>
-        {{#personal_top_show}}<div style="font-size:14px;margin-top:12px;">Najczęściej oglądany serial: <b>{{personal_top_show}}</b> ({{personal_top_show_label}})</div>{{/personal_top_show}}
+        {{#personal_top_show}}<div style="font-size:14px;margin-top:12px;">Najczęściej oglądany przez Ciebie serial: <b>{{personal_top_show}}</b> ({{personal_top_show_label}})</div>{{/personal_top_show}}
         {{#has_personal_recent}}<div style="font-size:13px;color:{{muted_color}};margin-top:8px;">Ostatnio: {{#personal_recent}}{{name}}{{^is_last}}, {{/is_last}}{{/personal_recent}}</div>{{/has_personal_recent}}
         {{/personal_has_activity}}
         {{^personal_has_activity}}<div style="font-size:14px;color:{{muted_color}};margin-top:10px;">{{#is_daily}}Dziś{{/is_daily}}{{^is_daily}}W tym tygodniu{{/is_daily}} nie było seansów. Poniżej coś na początek.</div>{{/personal_has_activity}}
