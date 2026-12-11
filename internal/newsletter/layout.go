@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // Section IDs of the designed newsletter, in the default order.
@@ -274,24 +273,17 @@ func layoutVars(data map[string]any, l lang, layout Layout, movies, shows []map[
 }
 
 // pairVars puts list or card items two to a row as even cards: poster,
-// label, title, episode range (runtime for a movie) and ratings, each line
-// at a fixed height and without synopses or episode lists, so every card
-// matches, also across movie and show sections side by side.
+// label, title, episode range (runtime for a movie) and ratings, without
+// synopses or episode lists. The template gives each line its own table row
+// shared by both cards, so a title that wraps further grows both cards
+// alike; Gmail's app ignores overflow:hidden, so a fixed-height box cannot.
 func pairVars(block map[string]any, items []map[string]any, half bool) {
-	// Gmail's app ignores the title box's overflow:hidden, so a title that
-	// wraps to a third line stretches its card. Characters per line are a
-	// conservative guess for a phone-width card.
-	perLine := 18
-	if half {
-		perLine = 16
-	}
 	var rows []map[string]any
 	for start := 0; start < len(items); start += 2 {
 		cells := make([]map[string]any, 0, 2)
-		for _, item := range items[start:min(start+2, len(items))] {
-			name, year := fitTitle(textOf(item["name"]), textOf(item["year"]), perLine)
-			cells = append(cells, map[string]any{
-				"name": name, "url": item["url"], "poster": item["poster"], "year": year,
+		for i, item := range items[start:min(start+2, len(items))] {
+			cells = append(cells, map[string]any{"second": i == 1,
+				"name": item["name"], "url": item["url"], "poster": item["poster"], "year": item["year"],
 				"pick_label": item["pick_short"], "badge": item["badge_short"],
 				"has_ratings": item["has_ratings"], "imdb_rating": item["imdb_rating"],
 				"rt_critic": item["rt_critic"], "rt_critic_fresh": item["rt_critic_fresh"],
@@ -319,48 +311,6 @@ func pairVars(block map[string]any, items []map[string]any, half bool) {
 	block["pair_poster_height"] = (width + 8) * 3 / 2
 	block["pair_title_px"], block["pair_title_height"] = title, titleLine*2
 	block["pair_title_line"], block["pair_small_px"] = titleLine, small
-}
-
-// fitTitle keeps a card title within two lines of perLine characters. It
-// drops the year first, then cuts the name with an ellipsis.
-func fitTitle(name, year string, perLine int) (string, string) {
-	if year != "" && wrappedLines(name+" ("+year+")", perLine) <= 2 {
-		return name, year
-	}
-	if wrappedLines(name, perLine) <= 2 {
-		return name, ""
-	}
-	runes := []rune(name)
-	for n := len(runes) - 1; n > 0; n-- {
-		cut := strings.TrimRight(string(runes[:n]), " ,.:;-–") + "…"
-		if wrappedLines(cut, perLine) <= 2 {
-			return cut, ""
-		}
-	}
-	return name, ""
-}
-
-// wrappedLines counts the lines a greedy word wrap at perLine characters
-// takes; a word longer than a line breaks anywhere.
-func wrappedLines(text string, perLine int) int {
-	lines, used := 1, 0
-	for _, word := range strings.Fields(text) {
-		n := utf8.RuneCountInString(word)
-		switch {
-		case used == 0:
-		case used+1+n <= perLine:
-			used += 1 + n
-			continue
-		default:
-			lines++
-		}
-		for n > perLine {
-			lines++
-			n -= perLine
-		}
-		used = n
-	}
-	return lines
 }
 
 // gridVars splits items into poster rows sized for the block's width.
@@ -504,11 +454,4 @@ func (l lang) layoutLabels() map[string]string {
 		"t_recap":         "here's your recap.", "t_and_more": "…and", "t_more": "more on the server.",
 		"t_starring": "Starring", "t_aired": "Aired", "t_manage": "Manage alerts", "t_unsubscribe": "Unsubscribe",
 	}
-}
-
-func textOf(v any) string {
-	if v == nil {
-		return ""
-	}
-	return fmt.Sprint(v)
 }
