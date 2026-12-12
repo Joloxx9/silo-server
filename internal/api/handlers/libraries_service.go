@@ -109,6 +109,7 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		TrailerKinds:             req.TrailerKinds,
 		RealtimeMonitoring:       req.RealtimeMonitoring,
 		TrickplayEnabled:         req.TrickplayEnabled,
+		TrickplayGenerate:        req.TrickplayGenerate,
 		BoxSetsEnabled:           req.BoxSetsEnabled,
 		BoxSetMinMovies:          req.BoxSetMinMovies,
 		BoxSetsInSearch:          req.BoxSetsInSearch,
@@ -339,6 +340,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		TrailerKinds:             req.TrailerKinds,
 		RealtimeMonitoring:       req.RealtimeMonitoring,
 		TrickplayEnabled:         req.TrickplayEnabled,
+		TrickplayGenerate:        req.TrickplayGenerate,
 		BoxSetsEnabled:           req.BoxSetsEnabled,
 		BoxSetMinMovies:          req.BoxSetMinMovies,
 		BoxSetsInSearch:          req.BoxSetsInSearch,
@@ -1343,7 +1345,7 @@ func (h *LibraryHandler) CheckRestoredLibrary(in catalog.CreateFolderInput) erro
 		Paths: in.Paths, Type: in.Type, Name: in.Name, MetadataLanguage: in.MetadataLanguage,
 		ChapterThumbnailsEnabled: in.ChapterThumbnailsEnabled, IntroDetectionEnabled: in.IntroDetectionEnabled,
 		TrailerKinds: in.TrailerKinds, RealtimeMonitoring: in.RealtimeMonitoring, TrickplayEnabled: in.TrickplayEnabled,
-		BoxSetsEnabled: in.BoxSetsEnabled, BoxSetMinMovies: in.BoxSetMinMovies, BoxSetsInSearch: in.BoxSetsInSearch,
+		TrickplayGenerate: in.TrickplayGenerate, BoxSetsEnabled: in.BoxSetsEnabled, BoxSetMinMovies: in.BoxSetMinMovies, BoxSetsInSearch: in.BoxSetsInSearch,
 	}))
 }
 
