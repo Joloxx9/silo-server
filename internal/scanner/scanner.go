@@ -654,7 +654,13 @@ func walkLogicalTree(
 		visitedPhysicalDirs[physical] = struct{}{}
 	}
 	slices.Sort(walk.files)
-	*filePaths = append(*filePaths, walk.files...)
+	// A full video scan walks one root at a time. Keep its winning walk's
+	// buffers instead of copying an entire root to empty destinations.
+	if len(*filePaths) == 0 && len(walk.files) > 0 {
+		*filePaths = walk.files
+	} else {
+		*filePaths = append(*filePaths, walk.files...)
+	}
 	if walkFailures != nil {
 		slices.Sort(walk.failures)
 		*walkFailures = append(*walkFailures, walk.failures...)
@@ -663,6 +669,9 @@ func walkLogicalTree(
 		// Only publish the final walk, so every map uses the winning alias.
 		if mode == walkModeEbook {
 			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
+		} else if len(sidecars.metadata) == 0 && len(sidecars.trickplay) == 0 {
+			sidecars.metadata = walk.sidecars.metadata
+			sidecars.trickplay = walk.sidecars.trickplay
 		} else {
 			sidecars.metadata.merge(walk.sidecars.metadata)
 			maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
@@ -2294,12 +2303,12 @@ func (s *Scanner) scanScope(
 	// Extras count as seen (so reconciliation keeps their rows) but are
 	// partitioned out of identity inference and match processing.
 	unseenExisting := unseenScanPresence(existing, filePaths)
-	existingCount := len(existing)
+	existingCount := existing.count
 	unseenIDs := make(map[int]struct{}, len(unseenExisting))
 	for _, file := range unseenExisting {
 		unseenIDs[file.ID] = struct{}{}
 	}
-	s.clearSeenRemovalConfirmations(ctx, existing, func(file scanPresence) bool {
+	s.clearSeenRemovalConfirmations(ctx, existing.confirmed, func(file scanPresence) bool {
 		_, unseen := unseenIDs[file.ID]
 		return !unseen
 	}, stateLoadedAt)
