@@ -73,7 +73,7 @@ func (fx sweepFixture) markMissing(ids ...int) {
 		if err := fx.pool.QueryRow(fx.t.Context(), `SELECT file_path FROM media_files WHERE id = $1`, id).Scan(&path); err != nil {
 			fx.t.Fatal(err)
 		}
-		if err := fx.repo.MarkMissing(fx.t.Context(), id, path, time.Now().UTC()); err != nil {
+		if err := fx.repo.MarkMissing(fx.t.Context(), fx.folderID, id, path, time.Now().UTC()); err != nil {
 			fx.t.Fatal(err)
 		}
 	}
