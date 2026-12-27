@@ -379,6 +379,265 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		}
 	})
 
+	t.Run("removed_path_still_covered_by_parent_library", func(t *testing.T) {
+		ctx := t.Context()
+		parentRoot, otherRoot, _ := roots()
+		childRoot := filepath.Join(parentRoot, "Kids")
+		movieDir := snapshotReconcileMovie(t, childRoot, "Alpha (2020)", 1)
+		path := filepath.Join(movieDir, "Alpha (2020).mkv")
+		snapshotReconcileMovie(t, otherRoot, "Beta (2021)", 2)
+		pool, parent, scan := snapshotReconcileLibrary(t, parentRoot)
+		snapshotReconcileScan(t, scan, parent)
+		fileID := snapshotReconcileFileIDs(t, scan, parent.ID, childRoot, 1)[0]
+		item := fmt.Sprintf("overlap-movie-%d", fileID)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status)
+			VALUES ($1, 'movie', 'Alpha', 'released')`, item); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item)
+		})
+		if err := scan.fileRepo.UpdateContentID(ctx, fileID, path, item); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.libraryRepo.UpsertForMovieFile(ctx, item, parent.ID, fileID); err != nil {
+			t.Fatal(err)
+		}
+
+		// Scanning the nested root last hands the same file row to the child.
+		child := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, "movies", "Kids"), Type: "movies"}
+		snapshotReconcileSetPaths(t, pool, child, []string{childRoot, otherRoot})
+		snapshotReconcileScan(t, scan, child)
+		if got := snapshotReconcileFileIDs(t, scan, child.ID, childRoot, 1)[0]; got != fileID {
+			t.Fatalf("child scan got file %d, want %d", got, fileID)
+		}
+		snapshotReconcileRead(t, pool, child.ID, movieDir, 3)
+		// A move can pause after the child has selected and held this row.
+		source, err := scan.fileRepo.GetByPath(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := scanStateFromMediaFile(source)
+		if err := scan.fileRepo.holdMoveSource(ctx, child.ID, held); err != nil {
+			t.Fatal(err)
+		}
+		snapshotReconcileSetPaths(t, pool, child, []string{otherRoot})
+		result := snapshotReconcileScan(t, scan, child)
+		if result.FilesDeleted != 0 {
+			t.Errorf("deleted %d files, want none", result.FilesDeleted)
+		}
+		snapshotReconcileRead(t, pool, child.ID, movieDir, 0)
+		var stale bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_item_libraries
+			WHERE media_folder_id = $1 AND content_id = $2)`, child.ID, item).Scan(&stale); err != nil {
+			t.Fatal(err)
+		}
+		if stale {
+			t.Error("removed root still supplies a movie membership")
+		}
+		file, err := scan.fileRepo.GetByPath(ctx, path)
+		if err != nil {
+			t.Fatalf("shared file after removing child root: %v", err)
+		}
+		if file.ID != fileID || file.MediaFolderID != parent.ID || file.ContentID != item || file.MissingSince != nil {
+			t.Errorf("file %d in library %d, item %q, missing since %v, want present file %d in library %d for %q",
+				file.ID, file.MediaFolderID, file.ContentID, file.MissingSince, fileID, parent.ID, item)
+		}
+		target := models.MediaFile{MediaFolderID: child.ID, FilePath: filepath.Join(otherRoot, "Moved.mkv")}
+		if ok, err := scan.fileRepo.RelinkMovedFile(ctx, held, target); err != nil || ok {
+			t.Fatalf("late relink took the parent's row: %v, %v", ok, err)
+		}
+		if ok, err := scan.fileRepo.RetitleMovedFile(ctx, held, target); err != nil || ok {
+			t.Fatalf("late retitle took the parent's row: %v, %v", ok, err)
+		}
+	})
+
+	t.Run("old_subtree_walk_cannot_retire_transferred_file", func(t *testing.T) {
+		ctx := t.Context()
+		root := t.TempDir()
+		kids := filepath.Join(root, "Kids")
+		snapshotReconcileMovie(t, kids, "Beta (2021)", 2)
+		pool, parent, scan := snapshotReconcileLibrary(t, root)
+		child := &models.MediaFolder{ID: seedDeadRootTestFolder(t, pool, "movies", "Kids"), Type: "movies"}
+		snapshotReconcileSetPaths(t, pool, child, []string{kids})
+		dir := filepath.Join(kids, "Alpha (2020)")
+		path := filepath.Join(dir, "Alpha (2020).mkv")
+		item, _ := seedRelinkItem(t, pool, "movies", strconv.Itoa(child.ID))
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, parent.ID); err != nil {
+			t.Fatal(err)
+		}
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size)
+			VALUES ($1, $2, $3, $4) RETURNING id`, child.ID, item, path, 256<<10).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
+			VALUES ($1, 'test', 'en', 'srt', $2)`, id, item+".srt"); err != nil {
+			t.Fatal(err)
+		}
+		// The walk saw no movie. It returns and the parent takes ownership
+		// before the child gets to reconcile its earlier observation.
+		walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+			if p.Phase == "reconciling" && p.CurrentScope == dir {
+				snapshotReconcileMovie(t, kids, "Alpha (2020)", 1)
+				if n, err := catalog.RemoveLibraryFiles(ctx, pool, child.ID, []int{id}, ""); err != nil || n != 0 {
+					t.Fatalf("transfer deleted %d files: %v", n, err)
+				}
+			}
+		})
+		result, err := scan.ScanSubtree(walk, child, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Missing != 0 || result.FilesDeleted != 0 {
+			t.Errorf("old scan marked %d missing and deleted %d", result.Missing, result.FilesDeleted)
+		}
+		if _, err := scan.fileRepo.DeleteMissingByFolder(ctx, parent.ID, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		var kept bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM media_files mf JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
+			WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.missing_since IS NULL
+		)`, id, parent.ID).Scan(&kept); err != nil || !kept {
+			t.Fatalf("parent lost its present file or subtitle: %v", err)
+		}
+	})
+
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("transfer_commits_after_inventory/confirmed=%t", confirmed), func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			pool, source, scan := snapshotReconcileLibrary(t, root)
+			owner := seedDeadRootTestFolder(t, pool, "movies", "Parent")
+			var id int
+			if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, file_size)
+				VALUES ($1, $2, 1024) RETURNING id`, source.ID, filepath.Join(root, "Alpha.mkv")).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
+				VALUES ($1, 'test', 'en', 'srt', $2)`, id, fmt.Sprintf("transfer-%d.srt", id)); err != nil {
+				t.Fatal(err)
+			}
+			// The transfer's timestamp predates the scan, but the scan still
+			// sees the old owner until the other connection commits.
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, `UPDATE media_files SET media_folder_id = $1, updated_at = clock_timestamp() WHERE id = $2`, owner, id); err != nil {
+				t.Fatal(err)
+			}
+			at, err := scan.scanInventoryTime(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			scope, err := scan.scanScope(ctx, source, source.Paths, source.Paths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(scope.unseenExisting) != 1 || scope.unseenExisting[0].ID != id {
+				t.Fatalf("old inventory did not see file %d", id)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := scan.applyScopedScan(ctx, source, scope, confirmed, nil, at); err != nil {
+				t.Fatal(err)
+			}
+			var kept bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM media_files mf JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
+				WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.missing_since IS NULL
+			)`, id, owner).Scan(&kept); err != nil || !kept || scope.result.Missing != 0 || scope.result.FilesDeleted != 0 {
+				t.Fatalf("transferred file and subtitle kept = %t, missing = %d, deleted = %d: %v",
+					kept, scope.result.Missing, scope.result.FilesDeleted, err)
+			}
+		})
+	}
+
+	t.Run("unverified_transfer_survives_unrelated_trash_sweep", func(t *testing.T) {
+		ctx := t.Context()
+		root, otherRoot := t.TempDir(), t.TempDir()
+		other := snapshotReconcileMovie(t, otherRoot, "Beta (2021)", 2)
+		pool, parent, scan := snapshotReconcileLibrary(t, root, otherRoot)
+		child := seedDeadRootTestFolder(t, pool, "movies", "Kids")
+		// A regular file blocks ignore lookups under Kids even when running as root.
+		kids := filepath.Join(root, "Kids")
+		if err := os.WriteFile(kids, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(kids, "Alpha (2020)", "Alpha (2020).mkv")
+		item, _ := seedRelinkItem(t, pool, "movies", strconv.Itoa(child))
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, parent.ID); err != nil {
+			t.Fatal(err)
+		}
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size)
+			VALUES ($1, $2, $3, $4) RETURNING id`, child, item, path, 256<<10).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key)
+			VALUES ($1, 'test', 'en', 'srt', $2)`, id, item+".srt"); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := catalog.RemoveLibraryFiles(ctx, pool, child, []int{id}, ""); err != nil || n != 0 {
+			t.Fatalf("transfer deleted %d files: %v", n, err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = NOW() - interval '2 hours'
+			WHERE id = $1 AND missing_since IS NOT NULL`, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(kids); err != nil {
+			t.Fatal(err)
+		}
+		sweeper := NewScanner(scan.fileRepo, "", nil, 2, true, time.Hour)
+		if _, err := sweeper.ScanSubtree(ctx, parent, other); err != nil {
+			t.Fatal(err)
+		}
+		check := func(missing bool) {
+			t.Helper()
+			// The previous scanner only knows the pending_move hold. A
+			// rollback must not let its partial sweep discard the transfer.
+			var held bool
+			if err := pool.QueryRow(ctx, `SELECT mf.identity_json ? 'pending_move' FROM media_files mf
+				JOIN media_items mi ON mi.content_id = mf.content_id AND mi.type = 'movie'
+				JOIN downloaded_subtitles ds ON ds.media_file_id = mf.id
+				WHERE mf.id = $1 AND mf.media_folder_id = $2 AND mf.content_id = $3
+				  AND mf.file_path = $4 AND (mf.missing_since IS NOT NULL) = $5`,
+				id, parent.ID, item, path, missing).Scan(&held); err != nil {
+				t.Fatalf("expected transferred file %d with its movie and subtitle, missing=%v: %v", id, missing, err)
+			}
+			if held != missing {
+				t.Errorf("previous scanner sees transfer hold = %t, want %t", held, missing)
+			}
+		}
+		check(true)
+
+		// Confirming the empty root does not complete the inventory while
+		// the other root is offline. Keep the transfer until a full scan.
+		aside := filepath.Join(t.TempDir(), "offline")
+		if err := os.Rename(otherRoot, aside); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.folderRepo.AllowEmptyCleanupOnce(ctx, parent.ID); err != nil {
+			t.Fatal(err)
+		}
+		result := snapshotReconcileScan(t, sweeper, parent)
+		if result.EmptyRootGuarded || !slices.Equal(result.UnreachableRoots, []string{otherRoot}) {
+			t.Fatalf("empty root guarded = %v, offline roots = %v", result.EmptyRootGuarded, result.UnreachableRoots)
+		}
+		check(true)
+
+		if err := os.Rename(aside, otherRoot); err != nil {
+			t.Fatal(err)
+		}
+		snapshotReconcileMovie(t, kids, "Alpha (2020)", 1)
+		snapshotReconcileScan(t, sweeper, parent)
+		check(false)
+	})
+
 	t.Run("stale_scan_keeps_new_path_rows", func(t *testing.T) {
 		aRoot, bRoot, cRoot := roots()
 		snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
@@ -523,14 +782,14 @@ func checkRenewedMove(t *testing.T, empty bool) {
 	if err := os.Rename(path, filepath.Join(t.TempDir(), "moved.mkv")); err != nil {
 		t.Fatal(err)
 	}
-	if err := scan.fileRepo.MarkMissing(ctx, file.ID, path, time.Now().Add(-2*time.Hour)); err != nil {
+	if err := scan.fileRepo.MarkMissing(ctx, folder.ID, file.ID, path, time.Now().Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
 	// The file is already beyond the removal grace. A different scan selects
 	// it for a move after this scan took its inventory.
 	renew := sync.OnceFunc(func() {
-		if err := scan.fileRepo.holdMoveSource(ctx, scanStateFromMediaFile(file)); err != nil {
+		if err := scan.fileRepo.holdMoveSource(ctx, folder.ID, scanStateFromMediaFile(file)); err != nil {
 			t.Error(err)
 		}
 	})
@@ -614,13 +873,13 @@ func TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An earlier move attempt held the source after it was already missing.
-	if err := scan.fileRepo.MarkMissing(ctx, file.ID, source, time.Now().Add(-2*time.Hour)); err != nil {
+	if err := scan.fileRepo.MarkMissing(ctx, folder.ID, file.ID, source, time.Now().Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if file, err = scan.fileRepo.GetByPath(ctx, source); err != nil {
 		t.Fatal(err)
 	}
-	if err := scan.fileRepo.holdMoveSource(ctx, scanStateFromMediaFile(file)); err != nil {
+	if err := scan.fileRepo.holdMoveSource(ctx, folder.ID, scanStateFromMediaFile(file)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -670,8 +929,12 @@ func TestFullScanStopsCleanupWhenInventoryLockDropsDB(t *testing.T) {
 			return
 		}
 		dropped.Do(func() {
+			// Parallel CI workers can hold the same folder's lock in separate
+			// databases. Only drop this database's single-key advisory lock.
 			if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_locks
 				WHERE locktype = 'advisory' AND mode = 'ShareLock' AND granted
+					AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+					AND objsubid = 1
 					AND ((classid::bigint << 32) | objid::bigint) = $1`, fullScanInventoryKey(folder.ID)); err != nil {
 				t.Error(err)
 			}
