@@ -141,6 +141,13 @@ export const CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3 = "client_selected_audio_track
 export const CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3 = "native_mp4_default_audio_v1";
 
 /**
+ * Prefix of the per-codec `original_http` validated claims, completed as
+ * `<prefix><codec>_v1`: the client accepts HDR and Dolby Vision originals in
+ * that codec and resolves presentation for the live output itself.
+ */
+export const CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3 = "client_managed_dynamic_range_";
+
+/**
  * The legacy source-preserving quality label. Servers before the v2 menu
  * change still publish it as an `available_qualities` entry; as a preference
  * it is an alias of `auto`, which already plays the source whenever the
