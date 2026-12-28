@@ -39,7 +39,6 @@ var errMatroskaLayoutMismatch = errors.New("matroska tracks do not match the pro
 const (
 	ffmpegCodecASS    = matroska.FFmpegCodecASS
 	ffmpegCodecSubRip = matroska.FFmpegCodecSubRip
-	ffmpegCodecPGS    = matroska.FFmpegCodecPGS
 	// Legacy Matroska codec IDs for ASS and SSA subtitles.
 	matroskaCodecIDASSLegacy = "S_ASS"
 	matroskaCodecIDSSALegacy = "S_SSA"
