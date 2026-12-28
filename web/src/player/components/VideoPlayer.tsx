@@ -111,7 +111,6 @@ import {
   transcodeStreamController,
 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
-import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import { markerOccurrenceAtTime, resolveMarkerRegions } from "../utils/watchPageMarkers";
 import type {
@@ -3261,7 +3260,6 @@ export function VideoPlayer({
     let autoplayRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let nativeHLSMetadataHandler: (() => void) | null = null;
     let directPlayMetadataHandler: (() => void) | null = null;
-    let stopNativeAudioTrack: (() => void) | undefined;
     // The plan's meter. A transport rebuilt for the same plan measures into
     // the same one.
     const meterMedia = (segmented: boolean) => {
@@ -3854,10 +3852,6 @@ export function VideoPlayer({
         elementLoadsRevisionRef.current = planRevision;
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
-          stopNativeAudioTrack = selectNativeAudioTrack(
-            video,
-            routeInput.plan.selected_tracks.audio?.index,
-          );
           // The original file's clock can start at the container's start time
           // instead of zero. Load without a start position so currentTime at
           // loadedmetadata reports where the clock starts, fold that into the
@@ -3897,7 +3891,6 @@ export function VideoPlayer({
       cleanupStartupListeners();
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
-      stopNativeAudioTrack?.();
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.

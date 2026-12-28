@@ -16,7 +16,6 @@
 import {
   CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3,
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
-  CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3,
   FEATURE_H264_8BIT_ONLY_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
   PROTOCOL_V3,
@@ -31,7 +30,7 @@ import {
 import { onMeteredConnection, readMeasuredBandwidthKbps } from "./bandwidth-probe";
 import { detectFormFactor } from "./form-factor";
 import { isSafariBrowserV3, selectHLSEngineV3 } from "./utils/hlsEngine";
-import { isChromiumUserAgent, playsMP4DefaultAudioTrack } from "./utils/browser";
+import { isChromiumUserAgent } from "./utils/browser";
 import type { EngineCapabilities } from "./engine/capabilities";
 
 /** App version reported to the server for diagnostics. */
@@ -228,7 +227,6 @@ function engineOriginalOverrides(
     video_codecs: union(probe.codecsVideo, engine.videoCodecs),
     audio_decode_codecs: union(probe.codecsAudio, engine.audioCodecs),
     validated_claims: [
-      ...(original.validated_claims ?? []),
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
       ...(probe.h264High10 && !engine.hdrVideoCodecs.includes("h264")
         ? ["native_only_h264_high10_v1"]
@@ -319,12 +317,7 @@ export function buildDeliveriesV3(
   const hlsAudioCodecs = useNativeHLS
     ? probe.progressiveCodecsAudio.filter((codec) => codec !== "mp3")
     : (probe.mseCodecsAudio ?? probe.codecsAudio);
-  const original: Partial<DeliveryCapabilityV3> = {
-    hdr_details: nonProgressiveHDRDetails,
-    validated_claims: playsMP4DefaultAudioTrack(userAgent)
-      ? [CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3]
-      : [],
-  };
+  const original: Partial<DeliveryCapabilityV3> = { hdr_details: nonProgressiveHDRDetails };
   return {
     original_http: buildDeliveryCapability(
       probe,

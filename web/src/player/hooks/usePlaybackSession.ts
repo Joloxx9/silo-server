@@ -29,7 +29,6 @@ import { useCodecDetection } from "./useCodecDetection";
 import { useBrowserEngineCapabilities } from "./useBrowserEngine";
 import type { EngineCapabilities } from "../engine/capabilities";
 import type { NativeOriginalSupport } from "../engine/routing";
-import { playsMP4DefaultAudioTrack } from "../utils/browser";
 import {
   buildClientCapabilitiesV3,
   buildClientPlaybackContextV3,
@@ -645,7 +644,6 @@ export function usePlaybackSession(
       videoCodecs: probe.codecsVideo,
       audioCodecs: probe.codecsAudio,
       h264High10: probe.h264High10,
-      mp4DefaultAudio: playsMP4DefaultAudioTrack(navigator.userAgent),
     }),
     [probe.codecsAudio, probe.codecsVideo, probe.containers, probe.h264High10],
   );
