@@ -2737,7 +2737,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// Each provider's seasons and episodes are kept apart until both are
 		// fetched: one provider numbers the series (mergeSeriesStructure).
 		structures := newProviderStructures()
-		failed := make(map[capabilityKey]bool)
 		seasonsComplete := true
 		for i, p := range seasonChain {
 			if seasonProviders[i] == nil {
@@ -2770,7 +2769,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					"provider", p.Slug(), "error", err)
 				if !errors.Is(err, ErrLocalMetadataUnavailable) {
 					structures.of(p.Slug(), isIdentityHinter).failed = true
-					failed[chainProviderKey(p)] = true
 					continue
 				}
 				// A fill-empty pass keeps the seasons the local provider could read.
@@ -2883,7 +2881,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 						"provider", p.Slug(), "season", seasonNumber, "error", err)
 					if !errors.Is(err, ErrLocalMetadataUnavailable) {
 						structures.of(p.Slug(), isIdentityHinter).failed = true
-						failed[chainProviderKey(p)] = true
 						continue
 					}
 					// A fill-empty pass keeps the episodes the local provider could read.
@@ -2909,18 +2906,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			return nil, err
 		}
-		chain, err := s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
-		if err != nil {
-			return nil, err
-		}
-		structures.selectDateProviders(chain, failed)
 		var structureSlug string
 		if explicitOrder {
 			allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
 		}
 		// Every series carries the order it was fetched with, so a save that
 		// lands meanwhile keeps this refresh from writing by its numbers.
-		structure := episodeStructure{order: episodeOrder, orderRead: true, dateFolderID: scopeFolderID, reviseDates: structureSlug != ""}
+		structure := episodeStructure{order: episodeOrder, orderRead: true}
 		switch {
 		case slices.Contains(renumberIDKeys, structureSlug):
 			allSeasons, allEpisodes, structure.fileNumbers = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
@@ -2937,13 +2929,20 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			allEpisodes = nil
 		default:
+			// No renumber follows (no explicit order, or a structure
+			// provider whose IDs no episode row carries), so every provider
+			// merges by number.
+			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
 			// Providers can number one series differently (TVDB's S2E10
 			// is TMDB's S1E35), and every numbering is stored. Without an
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
 			if !explicitOrder {
+				chain, err := s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
+				if err != nil {
+					return nil, err
+				}
 				preferred := firstRemoteEpisodeProvider(chain)
-				structure.reviseDates = preferred == "" // Local NFOs are the only source.
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
 				if structures.artworkPlugin(preferred) {
 					// A numbering plugin may have no translations. Only the
@@ -2952,17 +2951,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					_, structure.canonicalFallback = defaultOrderMarking(structures, fallback)
 				}
 			}
-			// No renumber follows (no explicit order, or a structure
-			// provider whose IDs no episode row carries), so every provider
-			// merges by number.
-			if listing := structure.canonicalListing(); listing != nil {
-				structureSlug = listing.provider
-				structure.reviseDates = true
-			}
-			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language, structureSlug)
-		}
-		if structureSlug != "" && s.chainRepo != nil {
-			structure.dateChain = episodeDateChain(chain, structureSlug)
 		}
 		ctx = withEpisodeStructure(ctx, structure)
 	}
@@ -3979,14 +3967,9 @@ func (s *MetadataService) mergeAndPersist(
 	// series can choose its fallback. A plain ID rename keeps the same chain.
 	// Recovery can also leave the fallback provider's ID with another title,
 	// whose episodes the listing then holds.
-	if structure := episodeStructureOf(ctx); structure.orderRead {
-		// The incoming library may number the survivor's episodes differently.
-		fallback := structure.canonicalFallback
-		if mergedIntoExisting || persistedContentID != contentID ||
-			(fallback != nil && accumulator.ProviderIDs[fallback.provider] == "") {
-			structure.reviseDates = false
-			structure.canonicalFallback = nil
-		}
+	if structure := episodeStructureOf(ctx); structure.canonicalFallback != nil &&
+		(mergedIntoExisting || persistedContentID != contentID || accumulator.ProviderIDs[structure.canonicalFallback.provider] == "") {
+		structure.canonicalFallback = nil
 		ctx = withEpisodeStructure(ctx, structure)
 	}
 	contentID = persistedContentID
@@ -6720,7 +6703,6 @@ func mergeEpisodeInto(existing *EpisodeResult, episode EpisodeResult, language s
 
 	recordEpisodeStillFallback(existing, episode)
 	preferLocalEpisodeStill(existing, &episode)
-	mergeScalar(&existing.refreshAirDate, episode.refreshAirDate, MergeFillEmpty)
 	MergeEpisodeResult(&episode, existing, MergeFillEmpty)
 }
 
@@ -7239,8 +7221,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// must not hold up a save, and the answer under the lock still decides
 	// whether what they showed is used.
 	childArt.readViews(ctx)
-	structure := episodeStructureOf(ctx)
-	orderRead := structure.orderRead
+	orderRead := episodeStructureOf(ctx).orderRead
 	if isCanonicalWrite && s.dbPool != nil && (orderRead || childArt != nil) {
 		release, err := s.lockEpisodeOrderWrites(ctx, seriesID)
 		if err != nil {
@@ -7959,7 +7940,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// on another's row, so this refresh leaves the episodes alone and reports
 	// the failure. An order saved since this refresh read it is no failure:
 	// the refresh that save queued applies it.
-	structureKey := structure.provider
+	structureKey := episodeStructureOf(ctx).provider
 	renumbered := false
 	var renumberErr error
 	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
@@ -8038,13 +8019,6 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			return s.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, ep.SeasonNumber, ep.EpisodeNumber)
 		}
 
-		// Only a canonical refresh that knows the numbering can reschedule
-		// an episode. An unreadable NFO may hold a higher-priority date.
-		refreshDates := isCanonicalWrite && structure.reviseDates && localMetadataUnreadableLevels(ctx)&localArtworkEpisode == 0
-		episodeWriteCtx := ctx
-		if refreshDates && mergeMode == MergeFillEmpty {
-			episodeWriteCtx = catalog.WithEpisodeDateScope(ctx, structure.dateFolderID, structure.dateChainCurrent())
-		}
 		prepareEpisode := func(ep EpisodeResult, forcePointRead bool) (preparedEpisodeWrite, bool) {
 			existingEpisode, err := loadEpisode(ep, forcePointRead)
 			if err != nil && !errors.Is(err, catalog.ErrEpisodeNotFound) {
@@ -8161,24 +8135,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					clearEpisodeBase(dbEp)
 				}
 			}
-			airDate := providerEpisode.AirDate
-			if existingEpisode != nil && mergeMode == MergeFillEmpty {
-				dbEp.AirDate = existingEpisode.AirDate
-				switch {
-				case slices.Contains(existingEpisode.LockedFields, int(FieldReleaseDates)):
-					airDate = ""
-				case dbEp.AirDate != nil:
-					airDate = ""
-					if refreshDates && ep.refreshAirDate != "" && ep.refreshAirDate != dbEp.AirDate.Format(time.DateOnly) {
-						airDate = ep.refreshAirDate
-					}
-				}
-			}
-			if airDate != "" {
-				if t, parseErr := time.Parse(time.DateOnly, airDate); parseErr == nil && t.Year() > 0 {
+			if providerEpisode.AirDate != "" {
+				if t, parseErr := time.Parse("2006-01-02", providerEpisode.AirDate); parseErr == nil {
 					dbEp.AirDate = &t
-				} else if existingEpisode != nil {
-					dbEp.AirDate = existingEpisode.AirDate
 				}
 			}
 			if providerEpisode.Ratings.TMDB > 0 {
@@ -8221,7 +8180,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		upsertEpisodeModel := func(write preparedEpisodeWrite) bool {
-			if err := s.episodeRepo.Upsert(episodeWriteCtx, write.model); err != nil {
+			if err := s.episodeRepo.Upsert(ctx, write.model); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to upsert episode", "component", "metadata",
 					"series_id", seriesID, "season", write.model.SeasonNumber,
 					"episode", write.model.EpisodeNumber, "error", err)
@@ -8330,7 +8289,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
-						return s.episodeRepo.BulkUpsert(episodeWriteCtx, seriesID, modelsToPersist)
+						return s.episodeRepo.BulkUpsert(ctx, seriesID, modelsToPersist)
 					},
 					func(err error) {
 						slog.WarnContext(ctx, "metadata: failed to bulk upsert episodes; falling back to single-row writes",
@@ -8358,7 +8317,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// Rows created above take their file numbers too; the renumber gave
 		// the existing rows theirs. A file whose episode is a created row
 		// stayed where the renumber's relink found it, so it relinks again.
-		if renumbered && structure.fileNumbers {
+		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
 				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
 					"series_id", seriesID, "error", err)
@@ -8366,12 +8325,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
-	if structure.defaultOrder {
+	if structure := episodeStructureOf(ctx); structure.defaultOrder {
 		var err error
-		if !isCanonicalWrite {
+		switch {
+		case !isCanonicalWrite:
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
-		} else if listing := structure.canonicalListing(); listing != nil {
-			err = s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
+		case structure.canonicalFallback != nil:
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.canonicalFallback, false)
+		case structure.defaultListing != nil:
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",

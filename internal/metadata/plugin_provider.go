@@ -545,7 +545,6 @@ func (p *PluginProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) (
 	for _, episode := range response.GetEpisodes() {
 		ids := mergePluginProviderIDs(p.capabilityID, episode.GetProviderId(), episode.GetProviderIds())
 		episodes = append(episodes, EpisodeResult{
-			installationID:   p.installationID,
 			ContentID:        ids[p.capabilityID],
 			ProviderIDs:      ids,
 			SeasonNumber:     int(episode.GetSeasonNumber()),
