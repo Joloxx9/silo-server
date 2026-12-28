@@ -24,7 +24,7 @@ import (
 type MissingFileMarker interface {
 	// LibraryRoots returns the configured root paths of a library.
 	LibraryRoots(ctx context.Context, folderID int) ([]string, error)
-	MarkMissing(ctx context.Context, folderID, id int, filePath string, since time.Time) error
+	MarkMissing(ctx context.Context, id int, filePath string, since time.Time) error
 }
 
 // missingFileCheckTimeout bounds how long a request waits to learn whether
@@ -304,12 +304,10 @@ func markPlaybackFileMissing(
 	}
 
 	since := time.Now().UTC()
+	file.MissingSince = &since
+
 	if marker != nil {
-		if err := marker.MarkMissing(ctx, file.MediaFolderID, file.ID, file.FilePath, since); err != nil {
-			if isPlaybackFileLookupMissing(err) {
-				// The file no longer belongs to the library and path we checked.
-				return
-			}
+		if err := marker.MarkMissing(ctx, file.ID, file.FilePath, since); err != nil {
 			slog.WarnContext(ctx, "failed to mark playback file missing", "component", "api",
 				"file_id", file.ID,
 				"path", file.FilePath,
@@ -318,7 +316,6 @@ func markPlaybackFileMissing(
 		}
 	}
 
-	file.MissingSince = &since
 	contentID := playbackProgressTarget(file)
 	if contentID != "" && eventsHub != nil {
 		publishEventMetadataUpdate(ctx, eventsHub, file.MediaFolderID, contentID)
