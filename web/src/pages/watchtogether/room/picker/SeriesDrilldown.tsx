@@ -15,7 +15,7 @@ import { formatEpisodeNumberRange } from "@/lib/episodeRange";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { cn } from "@/lib/utils";
-import { countRegularSeasons, getSeasonDisplayTitle } from "@/lib/seasonLabels";
+import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
 import type { EpisodeListItem, Season } from "@/api/types";
 import type { ItemMemberState } from "@/api/v2/watchTogetherMemberState";
 import type { WatchTogetherRoomMember } from "@/lib/watchTogether";
@@ -245,12 +245,12 @@ export function SeriesDrilldown({
   if (item?.year ?? series.year) meta.push(String(item?.year ?? series.year));
   if (item?.content_rating) meta.push(item.content_rating);
   if (item?.genres?.length) meta.push(item.genres.slice(0, 2).join(", "));
-  const seasonCount = countRegularSeasons(seasonList);
-  if (seasonCount > 0) {
-    meta.push(
-      t("web.watchTogether.series.seasonCount", { count: seasonCount, count_text: seasonCount }),
-    );
-  }
+  meta.push(
+    t("web.watchTogether.series.seasonCount", {
+      count: seasonList.length,
+      count_text: seasonList.length,
+    }),
+  );
   const currentSeason = seasonList.find((s) => s.season_number === season);
   const pickLabel = (episode: EpisodeListItem) =>
     t("web.watchTogether.series.pickLabel", {
@@ -308,9 +308,7 @@ export function SeriesDrilldown({
               text={series.title}
               className="line-clamp-2 text-base leading-tight font-semibold"
             />
-            {meta.length > 0 ? (
-              <p className="text-muted-foreground mt-1 text-xs">{meta.join(" · ")}</p>
-            ) : null}
+            <p className="text-muted-foreground mt-1 text-xs">{meta.join(" · ")}</p>
             {item?.overview ? (
               <ClampedText
                 text={item.overview}
