@@ -538,7 +538,7 @@ func (reg *Registry) getTasteProfile(ctx context.Context, _ *struct{}) (*TastePr
 	if p != nil {
 		return nil, p
 	}
-	summary := svc.TasteProfile(ctx, userID, profileID, handlers.AccessFilterFromContext(ctx, ""))
+	summary := svc.TasteProfile(ctx, userID, profileID)
 	counts := summary.SignalCounts
 	if counts == nil {
 		counts = map[string]int{}
