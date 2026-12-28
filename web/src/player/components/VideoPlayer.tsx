@@ -2,7 +2,7 @@ import { PartyActivityCard } from "@/components/watchtogether/PartyActivityCard"
 import { canSeekInParty } from "@/lib/watchTogether";
 import { ChevronDown, X } from "lucide-react";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
-import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import { airDateWithTitle, episodeAirDateLabel, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
@@ -111,6 +111,7 @@ import {
   transcodeStreamController,
 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
+import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import { markerOccurrenceAtTime, resolveMarkerRegions } from "../utils/watchPageMarkers";
 import type {
@@ -3114,13 +3115,14 @@ export function VideoPlayer({
   const airDateLabel = seriesContext
     ? episodeAirDateLabel(seriesContext.episodeLabels, seriesContext.currentAirDate)
     : null;
+  const ownTitle = episodeOwnTitle(seriesContext?.currentEpisode, title);
   const hudSubtitle = airDateLabel
-    ? airDateWithTitle(airDateLabel, title)
+    ? airDateWithTitle(airDateLabel, ownTitle)
     : seriesContext
-      ? t(title ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
+      ? t(ownTitle ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
           season: codeNumber(seriesContext.currentSeason),
           episode: codeNumber(seriesContext.currentEpisode),
-          title,
+          title: ownTitle,
         })
       : year
         ? numberText(year)
@@ -3260,6 +3262,7 @@ export function VideoPlayer({
     let autoplayRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let nativeHLSMetadataHandler: (() => void) | null = null;
     let directPlayMetadataHandler: (() => void) | null = null;
+    let stopNativeAudioTrack: (() => void) | undefined;
     // The plan's meter. A transport rebuilt for the same plan measures into
     // the same one.
     const meterMedia = (segmented: boolean) => {
@@ -3852,6 +3855,10 @@ export function VideoPlayer({
         elementLoadsRevisionRef.current = planRevision;
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
+          stopNativeAudioTrack = selectNativeAudioTrack(
+            video,
+            routeInput.plan.selected_tracks.audio?.index,
+          );
           // The original file's clock can start at the container's start time
           // instead of zero. Load without a start position so currentTime at
           // loadedmetadata reports where the clock starts, fold that into the
@@ -3891,6 +3898,7 @@ export function VideoPlayer({
       cleanupStartupListeners();
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
+      stopNativeAudioTrack?.();
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.
@@ -6389,11 +6397,11 @@ export function VideoPlayer({
                 <span>
                   {airDateLabel
                     ? hudSubtitle
-                    : title
+                    : ownTitle
                       ? t("web.player.episode.codeWithTitle", {
                           season: codeNumber(seriesContext.currentSeason),
                           episode: codeNumber(seriesContext.currentEpisode),
-                          title,
+                          title: ownTitle,
                         })
                       : t("web.player.episode.code", {
                           season: codeNumber(seriesContext.currentSeason),
