@@ -652,6 +652,7 @@ function WatchPagePlayer({
       showMarkerSource={showMarkerSource}
       bufferingMode={bufferingMode}
       bandwidthCapKbps={maxBitrateKbps}
+      bandwidthCapIgnored={session.savedCapIgnored}
       networkTierRevision={session.networkTierRevision}
       bufferingTitleId={contentId}
       companionContentId={contentId}
@@ -698,6 +699,7 @@ function WatchPagePlayer({
       onPictureInPictureChange={onPictureInPictureChange}
       autoEnterPictureInPicture={autoEnterPictureInPicture}
       onPlaybackStateChange={handlePlaybackStateChange}
+      onFramePosition={session.reportFramePosition}
       onPlaybackTransportReady={onPlaybackTransportReady}
       seekIntervals={seekIntervals}
       onFirstFrame={session.reportFirstFrame}
