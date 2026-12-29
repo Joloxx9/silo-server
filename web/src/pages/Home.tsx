@@ -37,6 +37,7 @@ import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarCollapse";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
+import { prefetchHomeRoutes, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
 import { markCriticalContentLoaded } from "@/lib/startupPriority";
 import { HomeOnNowPlace } from "@/components/tv/HomeOnNowPlace";
 import { useHomeOnNowRows } from "@/hooks/useHomeOnNowRows";
@@ -51,14 +52,18 @@ const HOME_ROW_RESTORE_STAGGER_MS = 70;
 const HOME_ROW_RESTORE_MAX_DELAY_MS = 900;
 const DESKTOP_SIDEBAR_QUERY = "(min-width: 64rem)";
 
-export default function Home() {
+export default function Home({
+  routesToPrefetch,
+}: {
+  routesToPrefetch?: readonly RouteChunkImport[];
+}) {
   const queryClient = useQueryClient();
-  const { data, isLoading, isError, error, refetch } = useHomeLayout();
+  const { data, isLoading, isFetching, isError, error, refetch } = useHomeLayout();
   const { data: homeRefreshSignal = 0 } = useSectionRefreshSignal();
   const { cardPresentation } = useUICustomization();
   const sectionTitle = useSectionTitle();
   const t = useT();
-  const onNowItems = useHomeOnNowRows();
+  const { items: onNowItems, isPending: onNowPending } = useHomeOnNowRows();
   const [rowRestorationReady, setRowRestorationReady] = useState(
     () => !shouldWaitForSidebarReturn(),
   );
@@ -282,7 +287,19 @@ export default function Home() {
         });
     });
   }, [completedIds, inFlightIds, layout, queryClient]);
-  useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
+  const rowsSettled = layout.every(({ id }) => completedIds.has(id));
+  useHoldCatalogRefreshWhile(isLoading || !rowsSettled);
+
+  // An idle callback can run while the browser is waiting for rows. A single
+  // route import can then fill every HTTP/1.1 connection with its dependencies.
+  // On Now rows read as they approach the viewport. Leave admin downloads to
+  // the startup deadline and route prefetching to the links the viewer uses.
+  const initialRowsSettled =
+    data !== undefined && !isFetching && rowsSettled && !onNowPending && onNowItems.length === 0;
+  const canPrefetch = initialRowsSettled && layout.length > 0 && !isError;
+  useEffect(() => {
+    if (canPrefetch && routesToPrefetch) return prefetchHomeRoutes(routesToPrefetch, queryClient);
+  }, [canPrefetch, queryClient, routesToPrefetch]);
 
   const visibleSections = useDedupedSections(layout, loadedSections, shownCounts);
 
@@ -301,10 +318,11 @@ export default function Home() {
       .filter((row) => row.state !== "empty")
       .slice(0, EAGER_HOME_ROW_COUNT)
       .some((row) => row.state === "ready") ||
-    (data !== undefined && layout.every(({ id }) => completedIds.has(id)));
+    (data !== undefined && rowsSettled);
   useEffect(() => {
-    if (hasFirstContent) markCriticalContentLoaded();
-  }, [hasFirstContent]);
+    if (isError || initialRowsSettled) markCriticalContentLoaded("rows-settled");
+    else if (hasFirstContent) markCriticalContentLoaded();
+  }, [hasFirstContent, initialRowsSettled, isError]);
 
   // Refetches one section in place through the regular loader, keeping its
   // current items on screen; the Featured hero uses it while an on-view
