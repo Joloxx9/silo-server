@@ -242,6 +242,7 @@ type metadataFolderRepo interface {
 // *catalog.VideoRepository satisfies this.
 type metadataVideoRepo interface {
 	ReplaceByContentID(ctx context.Context, contentID string, videos []models.ItemVideo) error
+	ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, providers []string, allowedKinds []string) error
 }
 
 // metadataRatingSourceRepo persists per-source ratings. The concrete
@@ -1175,10 +1176,27 @@ func (s *MetadataService) resolveFolderLanguage(ctx context.Context, folderID in
 	return strings.TrimSpace(folder.MetadataLanguage)
 }
 
-// resolveAllowedVideoKinds returns the union of trailer_kinds across the
-// libraries containing the item, or just the scoped folder's when a folder id
-// is provided. The union (most-permissive) mirrors the multi-library language
-// posture. A nil return means "allow all": unknown scope or a transient
+// itemVideoLibraries returns the libraries whose trailer_kinds decide which
+// videos an item stores: every library containing it, plus folderID, which a
+// first match may not have linked yet. Videos are stored once per item, so a
+// refresh of one library must keep what the others allow.
+func (s *MetadataService) itemVideoLibraries(ctx context.Context, contentID string, folderID int) ([]int, error) {
+	var folderIDs []int
+	if s.libraryRepo != nil {
+		ids, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
+		if err != nil {
+			return nil, err
+		}
+		folderIDs = ids
+	}
+	if folderID > 0 && !slices.Contains(folderIDs, folderID) {
+		folderIDs = append(folderIDs, folderID)
+	}
+	return folderIDs, nil
+}
+
+// resolveAllowedVideoKinds returns the union of trailer_kinds across
+// folderIDs. A nil return means "allow all": unknown scope or a transient
 // lookup failure must never wipe stored trailers.
 //
 // The empty (non-nil) result is load-bearing in the other direction — it means
@@ -1190,23 +1208,8 @@ func (s *MetadataService) resolveFolderLanguage(ctx context.Context, folderID in
 // Any lookup failure therefore degrades the whole answer to unknown scope. A
 // folder that is genuinely gone is not a failure and is simply skipped — a
 // library that no longer exists cannot be the one enabling trailers.
-func (s *MetadataService) resolveAllowedVideoKinds(ctx context.Context, contentID string, folderID int) map[models.ExtraKind]bool {
-	if s.folderRepo == nil {
-		return nil
-	}
-	var folderIDs []int
-	if folderID > 0 {
-		folderIDs = []int{folderID}
-	} else if s.libraryRepo != nil {
-		ids, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
-		if err != nil {
-			slog.WarnContext(ctx, "metadata: resolving item libraries for video kinds failed", "component", "metadata",
-				"content_id", contentID, "error", err)
-			return nil
-		}
-		folderIDs = ids
-	}
-	if len(folderIDs) == 0 {
+func (s *MetadataService) resolveAllowedVideoKinds(ctx context.Context, contentID string, folderIDs []int) map[models.ExtraKind]bool {
+	if s.folderRepo == nil || len(folderIDs) == 0 {
 		return nil
 	}
 	allowed := make(map[models.ExtraKind]bool)
@@ -1232,7 +1235,7 @@ func (s *MetadataService) resolveAllowedVideoKinds(ctx context.Context, contentI
 	return allowed
 }
 
-// filterVideosByKinds applies the per-library allow-list; a nil map allows
+// filterVideosByKinds applies the libraries' allow-list; a nil map allows
 // everything, an empty map filters everything (remote videos disabled).
 func filterVideosByKinds(videos []RemoteVideo, allowed map[models.ExtraKind]bool) []RemoteVideo {
 	if allowed == nil || len(videos) == 0 {
@@ -1245,6 +1248,29 @@ func filterVideosByKinds(videos []RemoteVideo, allowed map[models.ExtraKind]bool
 		}
 	}
 	return filtered
+}
+
+// videoProviders lists the providers that returned videos.
+func videoProviders(videos []RemoteVideo) []string {
+	var providers []string
+	for _, v := range videos {
+		if !slices.Contains(providers, v.Provider) {
+			providers = append(providers, v.Provider)
+		}
+	}
+	return providers
+}
+
+// videoKindNames lists an allow-list's kinds, keeping nil as "allow all".
+func videoKindNames(allowed map[models.ExtraKind]bool) []string {
+	if allowed == nil {
+		return nil
+	}
+	names := make([]string, 0, len(allowed))
+	for kind := range allowed {
+		names = append(names, string(kind))
+	}
+	return names
 }
 
 // itemVideosFromRemote converts pipeline videos into item_videos rows with a
@@ -4160,17 +4186,37 @@ func (s *MetadataService) mergeAndPersist(
 		}
 	}
 
-	// Persist remote videos (trailers etc.), filtered by the library's
-	// trailer_kinds allow-list. Replace-unlocked refreshes replace the whole
-	// set — including clearing it — so narrowing the allow-list converges on
-	// the next refresh; fill-empty refreshes only write when providers
-	// returned something, so a transient provider failure cannot wipe data.
+	// Persist remote videos (trailers etc.), keeping the kinds any of the
+	// item's libraries allows; reads narrow them to the viewer's libraries.
+	// Replace-unlocked refreshes replace the whole set — including clearing
+	// it — so narrowing the allow-lists converges on the next refresh;
+	// fill-empty refreshes only write when providers returned something, so a
+	// transient provider failure cannot wipe data. One library's refresh asks
+	// only that library's providers, so on an item other libraries hold too it
+	// replaces only the videos of the providers that returned some, unless the
+	// item's identity or stored values are being replaced.
 	// An enrichment write skips them for the same reason as people.
-	if !req.writesFieldsOnly() && isCanonicalWrite && s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) {
-		allowed := s.resolveAllowedVideoKinds(ctx, contentID, parseProcessFolderID(req.FolderID))
+	if !req.writesFieldsOnly() && isCanonicalWrite && s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) &&
+		(len(accumulator.Videos) > 0 || mergeMode == MergeReplaceUnlocked) {
+		folderID := parseProcessFolderID(req.FolderID)
+		libraries, librariesErr := s.itemVideoLibraries(ctx, contentID, folderID)
+		if librariesErr != nil {
+			slog.WarnContext(ctx, "metadata: resolving item libraries for video kinds failed", "component", "metadata",
+				"content_id", contentID, "error", librariesErr)
+		}
+		allowed := s.resolveAllowedVideoKinds(ctx, contentID, libraries)
 		filtered := filterVideosByKinds(accumulator.Videos, allowed)
 		if len(filtered) > 0 || mergeMode == MergeReplaceUnlocked {
-			if err := s.videoRepo.ReplaceByContentID(ctx, contentID, itemVideosFromRemote(contentID, filtered)); err != nil {
+			rows := itemVideosFromRemote(contentID, filtered)
+			replacesItem := req.Mode == ModeIdentify || corrected || resetsRow || rebuildsRow
+			shared := folderID > 0 && (len(libraries) > 1 || librariesErr != nil)
+			var err error
+			if shared && !replacesItem {
+				err = s.videoRepo.ReplaceFromProviders(ctx, contentID, rows, videoProviders(accumulator.Videos), videoKindNames(allowed))
+			} else {
+				err = s.videoRepo.ReplaceByContentID(ctx, contentID, rows)
+			}
+			if err != nil {
 				slog.WarnContext(ctx, "metadata: failed to replace item videos", "component", "metadata", "content_id", contentID, "error", err)
 				// A failed write is invisible in ProcessResult by design (the
 				// rest of the refresh still succeeded), so tell any observer
@@ -4867,8 +4913,9 @@ const (
 	// TrailerRefreshStatusCooldown means the item was refreshed within the
 	// cooldown window; NextAllowedAt says when the next request may win.
 	TrailerRefreshStatusCooldown = "cooldown"
-	// TrailerRefreshStatusDisabled means every library containing the item has
-	// remote videos turned off, so a refresh could not produce trailers.
+	// TrailerRefreshStatusDisabled means every library that contains the item
+	// and that the viewer can open has remote videos turned off, or the item's
+	// videos are locked, so a refresh could not show them new trailers.
 	TrailerRefreshStatusDisabled = "disabled"
 )
 
@@ -4947,7 +4994,8 @@ func reportVideoPersistFailure(ctx context.Context, err error) {
 // Ordering matters, and each step is a way to answer without burning the
 // item's weekly slot on work that will not happen:
 //   - the disabled check runs first, so an item whose libraries have remote
-//     videos turned off never consumes a slot;
+//     videos turned off never consumes a slot. Only the libraries viewer can
+//     open count, since item detail hides what the others allow;
 //   - the in-process dedup claim runs next, so a request that lands while an
 //     equivalent refresh is already in flight reports "queued" (truthfully —
 //     one is running) and leaves the slot for a real retry;
@@ -4956,7 +5004,7 @@ func reportVideoPersistFailure(ctx context.Context, err error) {
 //
 // A refresh that succeeds but finds no videos keeps the slot: that is the
 // accepted "nothing to find, come back next week" outcome.
-func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID string) (TrailerRefreshOutcome, error) {
+func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID string, viewer catalog.AccessFilter) (TrailerRefreshOutcome, error) {
 	if s == nil {
 		return TrailerRefreshOutcome{}, ErrMetadataNotFound
 	}
@@ -4979,10 +5027,21 @@ func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID 
 		return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
 	}
 
-	// A non-nil empty allow-list means every containing library disabled
-	// remote videos. A nil map means allow-all (unknown scope or a transient
-	// lookup failure) and must not short-circuit.
-	if allowed := s.resolveAllowedVideoKinds(ctx, contentID, 0); allowed != nil && len(allowed) == 0 {
+	// A non-nil empty allow-list means every containing library the viewer can
+	// open disabled remote videos. A nil map means allow-all (unknown scope or
+	// a transient lookup failure) and must not short-circuit.
+	libraries, err := s.itemVideoLibraries(ctx, contentID, 0)
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: resolving item libraries for video kinds failed", "component", "metadata",
+			"content_id", contentID, "error", err)
+	}
+	if len(libraries) > 0 {
+		var none bool
+		if libraries, none = viewer.LibraryScope(libraries); none {
+			return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
+		}
+	}
+	if allowed := s.resolveAllowedVideoKinds(ctx, contentID, libraries); allowed != nil && len(allowed) == 0 {
 		return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
 	}
 

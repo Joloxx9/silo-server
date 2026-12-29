@@ -26,6 +26,9 @@
 # A film loses its own artwork and NFO text when its library is removed and added
 # again, or an NFO nobody edited turns it into another film.
 ./internal/metadata TestReaddedFilmKeepsLocalArtworkDB
+
+# Refreshing one library deletes trailers that another library holding the title allows.
+./internal/metadata TestRefreshKeepsVideosOtherLibrariesAllowDB
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
