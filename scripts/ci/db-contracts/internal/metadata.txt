@@ -15,6 +15,9 @@
 # A claim under way when a scan is canceled still tells the worker which titles
 # it took, or they stay claimed for two hours.
 ./internal/metadata TestCanceledScanLearnsWhatItClaimedDB
+# Re-applying an episode NFO clears an unlocked season air date or overwrites a
+# concurrent admin clear, or a secondary-language pass drops a date correction.
+./internal/metadata TestEpisodeWriteKeepsConcurrentSeasonClearDB
 # A refresh downloads unchanged artwork again after the 30-day cleanup.
 ./internal/metadata TestImageCacheRefreshAfterCleanupDB
 # Two passes matching one new show at once leave an empty copy that holds its
