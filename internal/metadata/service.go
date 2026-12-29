@@ -1377,6 +1377,11 @@ func (s *MetadataService) buildLocalProviderContext(ctx context.Context, content
 	if len(files) == 0 {
 		return localProviderContext{}, nil
 	}
+	// When several versions of a movie bring the same kind of NFO or artwork,
+	// the first path decides, not the order in which a scan saved the files.
+	if !slices.ContainsFunc(files, func(file *models.MediaFile) bool { return file == nil || file.BaseType != matchContentTypeMovie }) {
+		files = slices.SortedFunc(slices.Values(files), func(a, b *models.MediaFile) int { return strings.Compare(a.FilePath, b.FilePath) })
+	}
 	if folderID > 0 {
 		filtered := files[:0]
 		for _, file := range files {
@@ -1893,7 +1898,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// The files the match is about to read, fingerprinted now and again once
 		// it has read them (settle), so the record it stores describes what it
 		// read and not what a later edit left.
-		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
+		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req.ContentID, searchQuery, scopeFolderID, libraryRoots)
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
@@ -2314,6 +2319,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				protectedKeys[key] = true
 			}
 		}
+		// Refreshing a movie without a match can be what matches it.
+		matchesMovie := contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status)
+		if matchesMovie {
+			if req.sidecarMatch = s.snapshotMatchSidecars(ctx, req.ContentID, searchQuery, scopeFolderID, nil); req.sidecarMatch != nil {
+				req.sidecarMatch.fillsEmpty = req.Mode == ModeScheduledRefresh
+			}
+		}
 		// Local metadata for a different title than the one kept is left
 		// out (identify_sticky.go).
 		if req.Mode == ModeScheduledRefresh {
@@ -2330,7 +2342,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		wonHints := applyLocalIdentityHints(ctx, localHints, accumulatedIDs, protectedKeys)
 		// A scoped retry of a rejected movie uses scheduled refresh. It
 		// must apply the same duration guard as the original queue attempt.
-		if req.Mode == ModeScheduledRefresh && contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status) {
+		if req.Mode == ModeScheduledRefresh && matchesMovie {
 			movieDuration = localCtx.durationSeconds
 			explicitMovieIDs = canonicalIdentityProviderIDs(accumulatedIDs)
 		}
@@ -4280,9 +4292,8 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 type itemWriteSteps struct {
 	movieFileID int
 	fieldsOnly  bool
-	// sidecar, when set, stores the sidecar record of the files an initial match
-	// read, in the transaction that moves the item to matched, when the row was
-	// absent or a skeleton (writeItemWithMatchRecord).
+	// sidecar, when set, stores the sidecar record of the files a match read, in
+	// the transaction that moves the item to matched (writeItemWithMatchRecord).
 	sidecar        *matchSidecars
 	identityChosen bool
 	// clearLocalizations empties the localized text and artwork a correction
@@ -4481,7 +4492,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	recorded := false
 	if steps.sidecar != nil {
-		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), upsertItem)
+		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), steps.sidecar.isSeries, upsertItem)
 		if err != nil {
 			return fmt.Errorf("upserting item: %w", err)
 		}
