@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
@@ -63,6 +64,8 @@ type localSidecarStore interface {
 	Get(ctx context.Context, folderID int, targetType string, contentIDs []string) (map[string]localSidecarRecord, error)
 	Upsert(ctx context.Context, records []localSidecarRecord) error
 	AdvanceFolderDigest(ctx context.Context, folderID int, contentID, fingerprint, digest string) error
+	RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote, addRecord bool) error
+	FoldersSaved(ctx context.Context, folderID int, contentID string) (bool, error)
 	SeriesChildren(ctx context.Context, seriesID string) (map[int]string, map[episodeResultKey]string, error)
 	LockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
 	TryLockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
@@ -318,36 +321,107 @@ const localSidecarReplace = `DO UPDATE SET
 
 // writeItemWithMatchRecord runs upsert, the write that moves an item to
 // matched, and stores record in the same transaction when the item was absent
-// or a skeleton (pending or unmatched). It reports whether it stored the
-// record. A scan lists only matched items, so the record is committed before
-// any scan can see the item, and no scan has stored one for a skeleton:
-// replacing is safe. A row that was already matched keeps its records, which a
-// scan may have advanced past what this match read. An existing row is read
-// under the row lock the upsert takes anyway, so no other writer changes its
-// status between the read and the write. An absent row has nothing to lock, so
-// a writer that inserts it between the read and the write is not excluded; every
-// caller of an initial match passes a skeleton's ID, so the row exists.
-func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, upsert func() error) (bool, error) {
+// or had no match yet (pending, unmatched or ambiguous). It reports whether it
+// stored the record. A scan lists only matched items, so the record is
+// committed before any scan can see the item, and no scan has stored one for an
+// item without a match: replacing is safe. A row that was already matched keeps
+// its records, which a scan may have advanced past what this match read; for a
+// movie, which this match gave another version, they are marked for the next
+// check (recheckJoinedMovie). An existing row is read under the row lock the
+// upsert takes anyway, so no other writer changes its status between the read
+// and the write. An absent row has nothing to lock, so a writer that inserts it
+// between the read and the write is not excluded; every caller passes the ID of
+// the item it matches, so the row exists.
+func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, isSeries bool, upsert func() error) (bool, error) {
 	var status string
-	var skeleton bool
+	var provisional bool
 	switch err := tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, record.ContentID).Scan(&status); {
 	case errors.Is(err, pgx.ErrNoRows):
-		skeleton = true
+		provisional = true
 	case err != nil:
 		return false, fmt.Errorf("reading status of %s: %w", record.ContentID, err)
 	default:
-		skeleton = isSkeletonLikeStatus(status)
+		provisional = isProvisionalOwnershipStatus(status)
 	}
 	if err := upsert(); err != nil {
 		return false, err
 	}
-	if !skeleton {
-		return false, nil
+	onConflict := localSidecarReplace
+	if !provisional {
+		if isSeries {
+			return false, nil
+		}
+		if err := recheckJoinedMovie(ctx, tx, record.FolderID, record.ContentID, true); err != nil {
+			return false, err
+		}
+		record.FolderDigest = matchedBeforeDigest
+		onConflict = `DO NOTHING`
 	}
-	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, localSidecarReplace); err != nil {
+	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, onConflict); err != nil {
 		return false, err
 	}
-	return true, nil
+	return provisional, nil
+}
+
+// recheckJoinedMovie makes a library's next check look at a matched movie's
+// local files again, because another of its versions joined it there. The
+// folder digest does not show that: the version's files can have been listed
+// before it joined.
+//
+// When the version's match also wrote to the movie (matched), the check applies
+// the files even if they are the same ones. The match read only its own
+// version's files, so it can have added the providers' lists to those of an NFO
+// beside another version, or replaced that version's artwork. The check itself
+// asks whether other text was chosen meanwhile (textFromElsewhere).
+//
+// The mark is part of the fingerprint and differs each time, so a check that
+// read the record before the version joined does not replace it.
+func recheckJoinedMovie(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, folderID int, contentID string, matched bool) error {
+	_, err := db.Exec(ctx, `
+		UPDATE local_sidecar_fingerprints l SET
+			folder_digest = CASE WHEN l.folder_digest = $6 THEN l.folder_digest ELSE '' END,
+			fingerprint = split_part(l.fingerprint, $4, 1)
+				|| CASE WHEN $3 OR strpos(l.fingerprint, $5) > 0 THEN $5 ELSE $4 END || gen_random_uuid()
+		WHERE l.fingerprint <> ''
+		  AND l.content_id = $1 AND l.target_type = 'item' AND l.media_folder_id = $2`,
+		contentID, folderID, matched, sidecarRecheckMark, sidecarReapplyMark, matchedBeforeDigest)
+	if err != nil {
+		return fmt.Errorf("marking the local files of %s for a check: %w", contentID, err)
+	}
+	return nil
+}
+
+// RecheckJoinedMovie is recheckJoinedMovie for a version whose match, if it had
+// one, stored no record. With addRecord, a movie the library has no record of,
+// such as one that came back with it and was found by its folder's tag, gets a
+// marked one.
+func (r *LocalSidecarRepository) RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote, addRecord bool) error {
+	if err := recheckJoinedMovie(ctx, r.pool, folderID, contentID, wrote); err != nil || !addRecord {
+		return err
+	}
+	return r.Upsert(ctx, []localSidecarRecord{{
+		FolderID: folderID, TargetType: RefreshTargetItem, ContentID: contentID, ItemID: contentID,
+		Fingerprint: unsettledSidecarFingerprint, FolderDigest: matchedBeforeDigest, Baseline: true,
+	}})
+}
+
+// FoldersSaved reports whether scans have saved the folder of every file an item
+// has in a library. A match can link a file before its scan does that, and until
+// then the folder's own NFO and artwork do not count as the item's.
+func (r *LocalSidecarRepository) FoldersSaved(ctx context.Context, folderID int, contentID string) (bool, error) {
+	var saved bool
+	err := r.pool.QueryRow(ctx, `SELECT NOT EXISTS (
+		SELECT 1 FROM media_files mf
+		WHERE mf.content_id = $2 AND mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		  AND mf.observed_root_path <> '' AND NOT EXISTS (
+			SELECT 1 FROM observed_media_locations l
+			WHERE l.media_folder_id = mf.media_folder_id AND l.observed_root_path = mf.observed_root_path))`, folderID, contentID).Scan(&saved)
+	if err != nil {
+		return false, fmt.Errorf("checking the saved folders of %s: %w", contentID, err)
+	}
+	return saved, nil
 }
 
 // storeRecords inserts records, resolving a conflict with onConflict.
