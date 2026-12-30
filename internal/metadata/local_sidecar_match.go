@@ -42,13 +42,6 @@ func (r localSidecarRecord) appliedFingerprint() string {
 	return fingerprint
 }
 
-// matchedBeforeDigest is the folder digest of the record a match leaves for a
-// film that was already matched. The next check then applies files nobody has
-// edited, so it keeps what such a match keeps: the film's identity, whatever ID
-// the files declare, and text that can come from another library or an admin
-// (textFromElsewhere). It is not a hex digest, so it never equals a folder's.
-const matchedBeforeDigest = "matched-before"
-
 // matchSidecarStage names a point of a match's sidecar record, for a test hook.
 type matchSidecarStage int
 

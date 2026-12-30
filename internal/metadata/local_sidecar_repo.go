@@ -319,27 +319,18 @@ const localSidecarReplace = `DO UPDATE SET
 			checked_at = EXCLUDED.checked_at`
 
 // writeItemWithMatchRecord runs upsert, the write that moves an item to
-// matched, and stores record in the same transaction. It reports whether the
-// item was absent or had no match yet (pending, unmatched or ambiguous) and
-// record is now its record. A scan lists only matched items, so the record is
+// matched, and stores record in the same transaction when the item was absent
+// or had no match yet (pending, unmatched or ambiguous). It reports whether it
+// stored the record. A scan lists only matched items, so the record is
 // committed before any scan can see the item, and no scan has stored one for an
-// item without a match: replacing is safe.
-//
-// A row that was already matched keeps its records, which a scan may have
-// advanced past what this match read; for a movie, which this match gave another
-// version, they are marked for the next check (recheckJoinedMovie). A film
-// without one in this library, such as a film of a library that was removed and
-// added again, gets record, marked with matchedBeforeDigest: the match may have
-// run before the scan saved the film's folder and so have missed its files, and
-// the next check applies them only if it has a record to compare with. A series
-// gets none, because the check would then also apply the files of its unrecorded
-// seasons and episodes.
-//
-// An existing row is read under the row lock the upsert takes anyway, so no
-// other writer changes its status between the read and the write. An absent row
-// has nothing to lock, so a writer that inserts it between the read and the
-// write is not excluded; every caller passes the ID of the item it matches, so
-// the row exists.
+// item without a match: replacing is safe. A row that was already matched keeps
+// its records, which a scan may have advanced past what this match read; for a
+// movie, which this match gave another version, they are marked for the next
+// check (recheckJoinedMovie). An existing row is read under the row lock the
+// upsert takes anyway, so no other writer changes its status between the read
+// and the write. An absent row has nothing to lock, so a writer that inserts it
+// between the read and the write is not excluded; every caller passes the ID of
+// the item it matches, so the row exists.
 func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, isSeries bool, upsert func() error) (bool, error) {
 	var status string
 	var provisional bool
@@ -354,27 +345,22 @@ func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSideca
 	if err := upsert(); err != nil {
 		return false, err
 	}
-	onConflict := localSidecarReplace
 	if !provisional {
 		if isSeries {
 			return false, nil
 		}
-		if err := recheckJoinedMovie(ctx, tx, record.FolderID, record.ContentID, true); err != nil {
-			return false, err
-		}
-		record.FolderDigest = matchedBeforeDigest
-		onConflict = `DO NOTHING`
+		return false, recheckJoinedMovie(ctx, tx, record.FolderID, record.ContentID, true)
 	}
-	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, onConflict); err != nil {
+	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, localSidecarReplace); err != nil {
 		return false, err
 	}
-	return provisional, nil
+	return true, nil
 }
 
 // recheckJoinedMovie makes a library's next check look at a matched movie's
 // local files again, because another of its versions joined it there. The
 // folder digest does not show that: the version's files can have been listed
-// before it joined. A record marked matchedBeforeDigest keeps that mark.
+// before it joined.
 //
 // When the version's match also wrote to the movie (matched), the check applies
 // the files even if they are the same ones. The match read only its own
@@ -390,7 +376,7 @@ func recheckJoinedMovie(ctx context.Context, db interface {
 }, folderID int, contentID string, matched bool) error {
 	_, err := db.Exec(ctx, `
 		UPDATE local_sidecar_fingerprints l SET
-			folder_digest = CASE WHEN l.folder_digest = $7 THEN $7 ELSE '' END,
+			folder_digest = '',
 			fingerprint = CASE
 				WHEN $3 AND split_part(l.fingerprint, $6, 1) <> $4 AND mi.identity_chosen_at IS NULL AND NOT EXISTS (
 					SELECT 1 FROM local_sidecar_fingerprints o
@@ -402,7 +388,7 @@ func recheckJoinedMovie(ctx context.Context, db interface {
 		FROM media_items mi
 		WHERE mi.content_id = l.content_id AND l.fingerprint <> ''
 		  AND l.content_id = $1 AND l.target_type = 'item' AND l.media_folder_id = $2`,
-		contentID, folderID, matched, emptySidecarFingerprint, unsettledSidecarFingerprint, sidecarRecheckMark, matchedBeforeDigest)
+		contentID, folderID, matched, emptySidecarFingerprint, unsettledSidecarFingerprint, sidecarRecheckMark)
 	if err != nil {
 		return fmt.Errorf("marking the local files of %s for a check: %w", contentID, err)
 	}

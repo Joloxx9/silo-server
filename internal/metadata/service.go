@@ -3394,7 +3394,7 @@ func (s *MetadataService) mergeAndPersist(
 	case ModeManualRefresh, ModeIdentify:
 		mergeMode = MergeReplaceUnlocked
 	}
-	if req.localReapply && !req.localFillEmpty {
+	if req.localReapply {
 		mergeMode = MergeReplaceUnlocked
 	}
 
@@ -4239,7 +4239,7 @@ func (s *MetadataService) mergeAndPersist(
 	// provider-invariant and written for every language.
 	if s.ratingSourceRepo != nil && !isFieldLocked(locked, FieldRating) {
 		sources := itemRatingSourcesFromResult(contentID, accumulator.RatingSources)
-		replace := mergeMode == MergeReplaceUnlocked || (req.Mode == ModeScheduledRefresh && !req.writesFieldsOnly())
+		replace := mergeMode == MergeReplaceUnlocked || (req.Mode == ModeScheduledRefresh && !req.enrichmentOnly)
 		var err error
 		switch {
 		case req.Mode == ModeIdentify || corrected || resetsRow || rebuildsRow:
