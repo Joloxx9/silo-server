@@ -36,6 +36,9 @@
 # A scan that met such a file still checks that the library is there before it marks others missing.
 ./internal/scanner TestOverlappingScanChecksLibraryAgainDB
 
+# A failed probe does not let an older full scan hide a file that is there.
+./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
+
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 
