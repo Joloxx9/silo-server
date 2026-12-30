@@ -18,7 +18,6 @@ const (
 	codecH264 = "h264"
 	codecHEVC = livetv.VideoHEVC
 	codecAAC  = "aac"
-	codecLATM = "aac_latm"
 	codecAC3  = "ac3"
 	codecEAC3 = "eac3"
 	codecDTS  = "dts"
@@ -60,7 +59,7 @@ var transcodableVideo = map[string]bool{
 // too, rather than failing in FFmpeg after viewers joined.
 var decodableAudio = map[string]bool{
 	codecAAC:     true,
-	codecLATM:    true,
+	"aac_latm":   true,
 	codecAC3:     true,
 	codecEAC3:    true,
 	"mp1":        true,

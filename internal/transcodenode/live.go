@@ -49,10 +49,6 @@ type liveJob struct {
 	mu        sync.Mutex
 	next      uint64
 	expires   time.Time
-	// epoch is the last one that had a whole segment, which is what the server is told
-	// of. One that has parts alone can begin again, and the server ends a rendition whose
-	// epoch goes back.
-	epoch atomic.Int64
 }
 
 // Initialize lazily so an unavailable live volume cannot block library
@@ -280,20 +276,13 @@ func (s *Server) handleLiveFeed(w http.ResponseWriter, r *http.Request) {
 
 func (j *liveJob) progress() worker.Progress {
 	r := j.rendition
-	// Before the rest: what the server hears of a channel that is ready is what it was
-	// ready with, or newer.
-	ready := false
+	_, stats, _ := livetv.ReportOf(r)
+	st := worker.Progress{Stats: stats, Epoch: r.Epoch(), Master: r.Master(), Inventory: r.Inventory(), Repeating: r.RepeatingClip(), Usage: j.scratch.Usage()}
 	select {
 	case <-r.Ready():
-		ready = true
+		st.Ready = true
 	default:
 	}
-	_, stats, _ := livetv.ReportOf(r)
-	st := worker.Progress{Ready: ready, Stats: stats, Master: r.Master(), Inventory: r.Inventory(), Repeating: r.RepeatingClip(), Usage: j.scratch.Usage()}
-	if len(st.Master) > 0 {
-		j.epoch.Store(r.Epoch())
-	}
-	st.Epoch = j.epoch.Load()
 	select {
 	case <-r.Done():
 	default:
