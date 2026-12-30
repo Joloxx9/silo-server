@@ -86,3 +86,6 @@
 ./internal/metadata TestReaddedFilmWaitsForItsScanDB
 
 ./internal/metadata TestJoinedVersionWaitsForItsFolderDB
+
+# Matching after a scan reads titles on a hung mount and never finishes.
+./internal/metadata TestScopedMatchingLeavesOutOfflineTitlesDB
