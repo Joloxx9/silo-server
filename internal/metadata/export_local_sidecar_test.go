@@ -172,17 +172,6 @@ func (f *fakeLocalSidecarStore) AdvanceFolderDigest(ctx context.Context, folderI
 	return nil
 }
 
-func (f *fakeLocalSidecarStore) RecheckJoinedMovie(_ context.Context, folderID int, contentID string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := localSidecarRecordKey(folderID, RefreshTargetItem, contentID)
-	if record, ok := f.records[key]; ok {
-		record.FolderDigest, record.Fingerprint = "", record.appliedFingerprint()+sidecarRecheckMark+"joined"
-		f.records[key] = record
-	}
-	return nil
-}
-
 func (f *fakeLocalSidecarStore) ContentIDOfFile(_ context.Context, folderID int, path string) (string, error) {
 	for _, file := range f.files(folderID) {
 		if file.path == path {
