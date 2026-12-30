@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 var (
@@ -124,15 +122,13 @@ func EditionDisplayLabel(key string) string {
 func ParseVariantHints(filePath string, libraryType string, libraryRoots ...string) *VariantHints {
 	paths := newDisplayPaths(filePath, libraryRoots)
 	if paths == nil {
-		return parseVariantHints(filePath, libraryType, nil, libraryRoots...)
+		return parseVariantHints(filePath, libraryType, libraryRoots...)
 	}
-	return parseVariantHints(paths.file, libraryType, nil, paths.roots...)
+	return parseVariantHints(paths.file, libraryType, paths.roots...)
 }
 
-// parseVariantHints takes the tokens of the same path and arguments when the
-// caller has them, and nil otherwise.
-func parseVariantHints(filePath string, libraryType string, tokens *pathTokens, libraryRoots ...string) *VariantHints {
-	cleanPath := filepath.ToSlash(fspath.Clean(filePath))
+func parseVariantHints(filePath string, libraryType string, libraryRoots ...string) *VariantHints {
+	cleanPath := filepath.ToSlash(filepath.Clean(filePath))
 	if cleanPath == "" {
 		return &VariantHints{}
 	}
@@ -150,20 +146,15 @@ func parseVariantHints(filePath string, libraryType string, tokens *pathTokens, 
 	checkRange := mayHaveEpisodeRange(baseNoExt)
 	kind := normalizeLibraryType(libraryType)
 	if checkEdition || checkRange {
+		libraryRoot := deepestContainingLibraryRoot(cleanPath, libraryRoots)
+		directories := directorySegmentsWithinRoot(cleanPath, libraryRoot)
 		seriesLibrary := kind == seriesContentType
-		if tokens == nil {
-			libraryRoot := deepestContainingLibraryRoot(cleanPath, libraryRoots)
-			tokens = &pathTokens{libraryRoot: libraryRoot, directories: directorySegmentsWithinRoot(cleanPath, libraryRoot)}
-			if checkRange {
-				allowNumericSeason := seriesLibrary && (libraryRoot == "" || len(tokens.directories) > 1)
-				tokens.episode, tokens.hasEpisode = parseEpisodeToken(baseNoExt, tokens.directories, libraryRoot != "", allowNumericSeason, seriesLibrary)
-			}
-		}
 		if checkEdition {
-			parseVariantEdition(hints, cleanPath, baseNoExt, tokens.directories, seriesLibrary, tokens.libraryRoot != "")
+			parseVariantEdition(hints, cleanPath, baseNoExt, directories, seriesLibrary, libraryRoot != "")
 		}
 		if checkRange {
-			if token := tokens.episode; tokens.hasEpisode && token.episodeEnd > token.episode {
+			allowNumericSeason := seriesLibrary && (libraryRoot == "" || len(directories) > 1)
+			if token, ok := parseEpisodeToken(baseNoExt, directories, libraryRoot != "", allowNumericSeason, seriesLibrary); ok && token.episodeEnd > token.episode {
 				hints.PresentationKind = "multi_episode"
 				hints.PresentationGroupKey = normalizePresentationGroup(baseNoExt, baseNoExt[token.start:token.end])
 				hints.MultiEpisodeStart = token.episode

@@ -1194,11 +1194,6 @@ func (s *Scanner) scanPaths(
 		return nil, fmt.Errorf("loading identity overrides: %w", err)
 	}
 	groupInference := inferGroupAssignments(primaryPaths, folder.Type, folder.ID, rootAssignments, identityOverrides)
-	// This scan keeps the assignments of all its files until the last one is
-	// done, unlike a library scan, which works in batches.
-	for path, assignment := range rootAssignments {
-		rootAssignments[path] = assignment.WithoutParse()
-	}
 	groupOverrides, err := s.loadGroupOverrides(ctx, folder.ID)
 	if err != nil {
 		return nil, fmt.Errorf("loading group overrides: %w", err)
@@ -4141,7 +4136,7 @@ func newScanFileIdentity(filePath, folderType string, assignment fileRootAssignm
 			MultiEpisodeEnd:       existing.MultiEpisodeEnd,
 		}
 	} else {
-		identity.variant = assignment.VariantHints(filePath, folderType)
+		identity.variant = naming.ParseVariantHints(filePath, folderType, assignment.LibraryRootPath)
 	}
 	return identity
 }
