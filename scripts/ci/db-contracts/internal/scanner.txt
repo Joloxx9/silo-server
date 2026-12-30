@@ -84,11 +84,12 @@
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
 
-
-
 # A rescan leaves unchanged extras alone, and moves them when their film is rematched,
 # also while it is still busy with another extra.
 ./internal/scanner TestRescanOfUnchangedExtrasDB
+./internal/scanner TestRematchWhileCheckingUnchangedExtrasDB
 
 # Extras in one folder each keep the picture beside their own file.
 ./internal/scanner TestExtrasKeepTheirOwnPicturesDB
+# A canceled scan does not wait for pictures on a share that hangs.
+./internal/scanner TestCanceledScanLeavesHangingPicturesDB
