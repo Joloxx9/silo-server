@@ -103,8 +103,10 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 			inputs[i].Candidate.Chapters = nil
 		}
 	}
-	segments = CompareFingerprints(inputs, cfg)
 	profile := introProfile(cfg)
+	var pairs *seasonPairCollector
+	segments, pairs = compareFingerprints(inputs, profile)
+	g.correctColdOpens(pairs, segments, cfg)
 	anchors := append(chapterIntroAnchors(inputs, g.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
 	placed := transferAnchorIntros(inputs, anchors, profile)
 	for i, chapters := range hidden {
@@ -125,6 +127,9 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 		// An anchor can repeat the displaced timing. Only a strong
 		// direct match can establish or revise a correction.
 		direct := segments[id]
+		if markers.IsDisplacedIntro(direct.Algorithm) {
+			continue
+		}
 		if complete && silencesMissing {
 			// Even a strong match can still depend on a peer's unsplit
 			// opening after a partial read. Recheck the whole group first.
@@ -178,6 +183,9 @@ func (g candidateGroup) introReviewSignature(corrected map[int]bool) string {
 			add("displaced:", c.FileID)
 		} else if chapterClassIntro(c) {
 			add("chapter:", c.FileID)
+			if !g.OpeningNamed && c.leadingIntro() {
+				add("cold-open:"+*c.IntroMarkersAlgorithm+":", c.FileID, float64(g.episodeCount), *c.IntroEnd)
+			}
 		}
 		if c.providerIntro() {
 			add("", c.FileID, *c.IntroStart, *c.IntroEnd)

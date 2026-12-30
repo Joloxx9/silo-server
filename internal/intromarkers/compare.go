@@ -164,12 +164,13 @@ func introProfile(cfg Config) matchProfile {
 // its intro agrees with the season: a real intro runs the same length in most
 // episodes.
 func CompareFingerprints(inputs []fingerprintInput, cfg Config) map[int]Segment {
-	return compareFingerprints(inputs, introProfile(cfg))
+	segments, _ := compareFingerprints(inputs, introProfile(cfg))
+	return segments
 }
 
-// compareFingerprints is CompareFingerprints for any marker kind's profile.
-func compareFingerprints(inputs []fingerprintInput, profile matchProfile) map[int]Segment {
-	matches := matchSeason(inputs, profile)
+// Keep the pair alignments for chapter checks without matching files twice.
+func compareFingerprints(inputs []fingerprintInput, profile matchProfile) (map[int]Segment, *seasonPairCollector) {
+	matches, pairs := matchSeasonPairs(inputs, profile)
 	best := make(map[int]Segment, len(matches))
 	for fileID, match := range matches {
 		segment := match.Segment
@@ -190,7 +191,7 @@ func compareFingerprints(inputs []fingerprintInput, profile matchProfile) map[in
 		segment.Algorithm = profile.Algorithm
 		best[fileID] = segment
 	}
-	return best
+	return best, pairs
 }
 
 // seasonMatch is a file's consensus match before it is rated.
@@ -213,6 +214,11 @@ type pairVote struct {
 // matchSeason compares the files of a season and reduces each file's pair
 // results to a consensus; see CompareFingerprints.
 func matchSeason(inputs []fingerprintInput, profile matchProfile) map[int]seasonMatch {
+	matches, _ := matchSeasonPairs(inputs, profile)
+	return matches
+}
+
+func matchSeasonPairs(inputs []fingerprintInput, profile matchProfile) (map[int]seasonMatch, *seasonPairCollector) {
 	ordered := append([]fingerprintInput(nil), inputs...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i].Candidate, ordered[j].Candidate
@@ -225,11 +231,11 @@ func matchSeason(inputs []fingerprintInput, profile matchProfile) map[int]season
 		return a.FileID < b.FileID
 	})
 
-	results := collectSeasonPairVotes(ordered, profile)
-	return finalizeSeasonMatches(inputs, ordered, results, profile)
+	pairs := collectSeasonPairVotes(ordered, profile)
+	return finalizeSeasonMatches(inputs, ordered, pairs.results, profile), pairs
 }
 
-func collectSeasonPairVotes(ordered []fingerprintInput, profile matchProfile) map[int]map[string][]pairVote {
+func collectSeasonPairVotes(ordered []fingerprintInput, profile matchProfile) *seasonPairCollector {
 	var masks [][]bool
 	if profile.CreditsRefinedMatch {
 		masks = make([][]bool, len(ordered))
@@ -248,7 +254,7 @@ func collectSeasonPairVotes(ordered []fingerprintInput, profile matchProfile) ma
 	}
 	c.runNeighbors()
 	c.runFallback()
-	return c.results
+	return c
 }
 
 type seasonPairCollector struct {

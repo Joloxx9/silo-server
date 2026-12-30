@@ -887,6 +887,7 @@ func (a *Analyzer) episodeGroups(ctx context.Context, kind markerKind, remaining
 type chapterProcessingOptions struct {
 	forceExistingScanner bool
 	allowEpisodeCopy     bool
+	silenceBackfill      bool
 	deadline             time.Time
 	// openingNamed holds the season group keys whose files name an opening
 	// song chapter (openingNamedGroups), where an Intro chapter is a cold
@@ -936,6 +937,12 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			return summary, withdrawn, chapterIntros
 		}
 		segment, ok := detected[i], found[i]
+		if opts.silenceBackfill && candidate.holdsColdOpenCorrection() {
+			if ok && candidate.audioContradicts(segment, a.config) {
+				a.backfillColdOpen(ctx, candidate, segment, opts.deadline, &summary)
+			}
+			continue
+		}
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
 			addStoredChapterSource(directByEpisode, candidate, segment, ok)
 			continue
@@ -1305,6 +1312,7 @@ func (a *Analyzer) runSilenceBackfill(ctx context.Context, kinds EpisodeMarkerKi
 	// the candidates split across workers.
 	opts := chapterProcessingOptions{
 		forceExistingScanner: true,
+		silenceBackfill:      true,
 		deadline:             time.Now().Add(cfg.SilenceBackfillMaxDuration),
 		openingNamed:         openingNamed,
 	}
@@ -1565,6 +1573,8 @@ type candidateGroup struct {
 	// OpeningNamed is the group's openingNamedGroups entry, read over every
 	// file of the group, held-out ones included.
 	OpeningNamed bool
+	// Count held-out episodes too when judging how widespread a cold open is.
+	episodeCount int
 }
 
 // newCandidateGroup builds the season group of kind from files, which must be
@@ -1578,6 +1588,9 @@ func newCandidateGroup(files []Candidate, kind markerKind) candidateGroup {
 	group.OpeningNamed = slices.ContainsFunc(files, func(c Candidate) bool { return chaptersNameOpening(c.Chapters) })
 	var recaps map[int]recapChapter
 	if kind == kindIntro {
+		if !group.OpeningNamed && slices.ContainsFunc(files, Candidate.leadingIntro) {
+			group.episodeCount = distinctEpisodeCount(files)
+		}
 		recaps = recapChapters(files, group.OpeningNamed)
 	}
 	if recaps == nil && ownsEveryMarker(files, kind) {
