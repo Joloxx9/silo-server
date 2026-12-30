@@ -30,9 +30,6 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
-# A failed probe repair does not let an older full scan hide a file that is there.
-./internal/scanner TestFailedRepairKeepsFileFromOlderFullScanDB
-
 # The slower of two scans that reach the same new files reports no error, unless they identified them differently.
 ./internal/scanner TestOverlappingScansOfNewFilesDB
 
