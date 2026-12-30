@@ -3480,6 +3480,7 @@ func (s *MetadataService) mergeAndPersist(
 	// ID before the rest of the write. A later failure reports that ID with
 	// its error, so the caller doesn't act on a row that no longer exists.
 	defer func() {
+		recordContentMove(ctx, req.ContentID, contentID)
 		if err != nil && result == nil && req.ContentID != "" && contentID != req.ContentID {
 			result = &ProcessResult{ContentID: contentID}
 		}
@@ -11559,6 +11560,7 @@ func (s *MetadataService) repairMatchedDuplicateProviderOwnersByFolderAndPathPre
 		if err := s.rebindItemToExistingItem(ctx, pair.source, pair.target); err != nil {
 			return repaired, fmt.Errorf("repairing duplicate matched item %s -> %s: %w", pair.source, pair.target, err)
 		}
+		recordContentMove(ctx, pair.source, pair.target)
 		repaired++
 	}
 
