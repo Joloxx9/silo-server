@@ -318,7 +318,7 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	// The extra row proves no older play can affect the page or has_more.
 	// An exact count can also prove the first page holds the whole result.
 	complete := includeTotal && after == nil && len(items) == total
-	if !complete && len(items) <= plan.limit && e.recentHistoryLimit(def, consumed, limit) > 0 {
+	if !complete && len(items) <= plan.limit && e.recentHistoryLimit(def, consumed, plan.limit) > 0 {
 		full, err := e.buildPreviewPagePlan(def, access, plan.limit, 0)
 		if err != nil {
 			return QueryCursorPage{}, err
