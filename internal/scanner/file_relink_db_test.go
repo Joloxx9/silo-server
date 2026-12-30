@@ -43,10 +43,10 @@ type relinkQueue struct {
 	roots  []string
 }
 
-func (q *relinkQueue) EnqueueMovieFiles(_ context.Context, fileIDs []int) error {
+func (q *relinkQueue) EnqueueMovieFile(_ context.Context, fileID int) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.movies = append(q.movies, fileIDs...)
+	q.movies = append(q.movies, fileID)
 	return nil
 }
 
