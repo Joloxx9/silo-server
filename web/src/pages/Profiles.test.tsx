@@ -151,9 +151,7 @@ describe("Profiles", () => {
   it("holds background reads at profile selection even after the picker fallback, then releases them on Home or timeout", async () => {
     vi.useFakeTimers();
     function Badge() {
-      const first = useCriticalContentLoaded();
-      const settled = useCriticalContentLoaded("rows-settled");
-      return <output>{settled ? "ready" : first ? "first" : "waiting"}</output>;
+      return <output>{useCriticalContentLoaded() ? "ready" : "waiting"}</output>;
     }
     try {
       await render(
@@ -167,8 +165,6 @@ describe("Profiles", () => {
       await click(findButton(container, "Main"));
       expect(container.querySelector("output")).toHaveTextContent("waiting");
       await act(() => markCriticalContentLoaded());
-      expect(container.querySelector("output")).toHaveTextContent("first");
-      await act(() => vi.advanceTimersByTimeAsync(2000));
       expect(container.querySelector("output")).toHaveTextContent("ready");
       mocks.searchParams = new URLSearchParams("redirect=%2F%3Ftab%3Dhome");
       await render(
