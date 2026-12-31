@@ -89,3 +89,6 @@
 
 # Matching after a scan reads titles on a hung mount and never finishes.
 ./internal/metadata TestScopedMatchingLeavesOutOfflineTitlesDB
+
+# Thousands of matched folders bury the ones an admin has to fix.
+./internal/metadata TestSkippedRootsLeaveOutMatchedDB
