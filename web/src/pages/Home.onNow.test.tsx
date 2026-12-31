@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { sectionKeys } from "@/hooks/queries/keys";
 import { ROUTE_CHUNK_IDLE_TIMEOUT_MS } from "@/lib/routeChunkPrefetch";
 import { beginHomeLoad, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { homeOnNowHint } from "@/utils/storage";
@@ -125,8 +126,11 @@ describe("On Now rows on Home", () => {
     try {
       beginHomeLoad();
       const client = new QueryClient();
-      // Home has no other rows, so only this one can be read.
-      state.sections = [];
+      const section = { id: "recent", title: "Recent", section_type: "recently_added" };
+      state.sections = [section];
+      client.setQueryData(sectionKeys.homeItems(section.id), {
+        section: { ...section, items: [] },
+      });
       // A lazy On Now row that reads its cards as the deadline passes.
       let finishRow = () => {};
       const readRow = () =>

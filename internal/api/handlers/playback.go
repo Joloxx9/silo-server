@@ -1188,7 +1188,6 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		if h.CompletionObserver != nil {
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
-		evt.PublishProfileState(context.WithoutCancel(ctx), h.EventsHub, session.UserID, session.ProfileID)
 	}
 	return err == nil && userstore.OrdersPlaybackSamples(store)
 }
