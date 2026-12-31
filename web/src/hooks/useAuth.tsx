@@ -39,7 +39,6 @@ import {
 import { queryClient } from "@/lib/query-client";
 import { authProviderQueryOptions } from "@/hooks/queries/authProviders";
 import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
-import { beginHomeLoad } from "@/lib/startupPriority";
 import { useFollowOtherTabs } from "@/hooks/useFollowOtherTabs";
 import {
   clearStoredImpersonationAdminSession,
@@ -112,7 +111,6 @@ const AuthContext = createContext<AuthState | null>(null);
  */
 function prefetchStartupHome() {
   if (window.location.pathname !== "/" || !storage.get(storage.KEYS.PROFILE_ID)) return;
-  beginHomeLoad();
   void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
 }
 
@@ -614,9 +612,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileId(p.id);
       setProfileToken(profileToken ?? null);
       if (profileChanged) {
-        // A sign-in can select the sole unlocked profile without ever
-        // mounting the picker. Leave in-place settings switches alone.
-        if (!profile?.id) beginHomeLoad();
         clearAccountCache();
       }
       storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(p));

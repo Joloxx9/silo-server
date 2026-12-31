@@ -238,10 +238,9 @@ func (h *EventsHandler) serveWebSocket(w http.ResponseWriter, r *http.Request, c
 		// one acknowledgement shape however it selected its channels — and
 		// still learns which of its requests were refused, and why.
 		if err := writeWebSocketJSON(conn, evt.EventsSubscribedMessage{
-			Type:            frameTypeSubscribed,
-			Channels:        declaredAccepted,
-			Rejected:        declaredRejected,
-			UserStateMarker: h.subscriptionMarker(claims, boundProfileID, declaredAccepted),
+			Type:     frameTypeSubscribed,
+			Channels: declaredAccepted,
+			Rejected: declaredRejected,
 		}); err != nil {
 			return
 		}
@@ -380,11 +379,10 @@ func (h *EventsHandler) handleEventsClientMessage(
 	nextSubs, accepted, rejected := resolveChannelSelection(message.Channels, allowed, boundProfileID)
 
 	if err := writeWebSocketJSON(conn, evt.EventsSubscribedMessage{
-		Type:            frameTypeSubscribed,
-		RequestID:       message.RequestID,
-		Channels:        accepted,
-		Rejected:        rejected,
-		UserStateMarker: h.subscriptionMarker(claims, boundProfileID, accepted),
+		Type:      frameTypeSubscribed,
+		RequestID: message.RequestID,
+		Channels:  accepted,
+		Rejected:  rejected,
 	}); err != nil {
 		return nil, false, false
 	}
@@ -396,13 +394,6 @@ func (h *EventsHandler) handleEventsClientMessage(
 	}
 
 	return nextSubs, true, true
-}
-
-func (h *EventsHandler) subscriptionMarker(claims *auth.Claims, profileID string, accepted []evt.EventChannel) string {
-	if claims.SessionID == "" || !slices.Contains(accepted, evt.ChannelUserState) {
-		return ""
-	}
-	return h.hub.UserStateMarker(claims.UserID, profileID)
 }
 
 // resolveChannelSelection decides which of the requested channels a connection
