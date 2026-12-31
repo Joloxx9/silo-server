@@ -102,3 +102,5 @@
 ./internal/scanner TestExtrasKeepTheirOwnPicturesDB
 # A canceled scan does not wait for pictures on a share that hangs.
 ./internal/scanner TestCanceledScanLeavesHangingPicturesDB
+# A season an admin split off by hand gets the other show's NFO and artwork again.
+./internal/scanner TestSplitByYearOnlyDB
