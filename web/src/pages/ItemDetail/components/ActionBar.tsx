@@ -321,6 +321,7 @@ export interface ActionBarProps {
   onSelectSubtitleOff?: () => void;
   onResetSubtitleSelection?: () => void;
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
@@ -418,6 +419,7 @@ export default function ActionBar({
   onSelectSubtitleOff,
   onResetSubtitleSelection,
   preferredSubtitleLanguage,
+  fallbackSubtitleLanguage,
   preferredSubtitleTrackSignature,
   subtitleMode,
   showForcedSubtitles,
@@ -1506,6 +1508,7 @@ export default function ActionBar({
               selectionMode={prePlaySubtitleMode}
               explicitSelection={explicitSubtitleSelection}
               preferredSubtitleLanguage={preferredSubtitleLanguage}
+              fallbackSubtitleLanguage={fallbackSubtitleLanguage}
               preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
               subtitleMode={subtitleMode}
               showForcedSubtitles={showForcedSubtitles}
