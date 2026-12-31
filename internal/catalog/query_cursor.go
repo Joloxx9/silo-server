@@ -232,12 +232,6 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
 	}
-	if n := e.recentHistoryLimit(def, consumed, limit); e.cursorPage && n > 0 {
-		recent := *e
-		// Only the SQL changes. SourceArgs may also carry search terms.
-		recent.SourceCTE, _ = historyCursorProjection(access, e.SnapshotAt, def.MediaScope, n)
-		e = &recent
-	}
 	plan, err := e.buildPreviewPagePlan(def, access, limit, 0)
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
@@ -305,34 +299,7 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 		}
 		return QueryCursorPage{}, err
 	}
-	var total int
-	if includeTotal {
-		countSQL, countArgs, err := e.buildCountQuery(def, access)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		if err := e.queryRow(ctx, tx, countSQL, countArgs).Scan(&total); err != nil {
-			return QueryCursorPage{}, fmt.Errorf("counting cursor page: %w", err)
-		}
-	}
-	// The extra row proves no older play can affect the page or has_more.
-	// An exact count can also prove the first page holds the whole result.
-	complete := includeTotal && after == nil && len(items) == total
-	if !complete && len(items) <= plan.limit && e.recentHistoryLimit(def, consumed, plan.limit) > 0 {
-		full, err := e.buildPreviewPagePlan(def, access, plan.limit, 0)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		sql, args, err = full.cursorSQL(after)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		items, keys, err = e.queryCursorPageRows(ctx, q, full, sql, args)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-	}
-	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit, Total: total, TotalExact: includeTotal}
+	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit}
 	if result.HasMore {
 		result.Items = items[:plan.limit]
 	}
@@ -353,6 +320,14 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 		result.TotalExact = after == nil && !result.HasMore
 	}
 	if includeTotal {
+		countSQL, countArgs, err := e.buildCountQuery(def, access)
+		if err != nil {
+			return QueryCursorPage{}, err
+		}
+		if err := e.queryRow(ctx, tx, countSQL, countArgs).Scan(&result.Total); err != nil {
+			return QueryCursorPage{}, fmt.Errorf("counting cursor page: %w", err)
+		}
+		result.TotalExact = true
 		if err := tx.Commit(ctx); err != nil {
 			return QueryCursorPage{}, err
 		}
