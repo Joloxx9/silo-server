@@ -3298,7 +3298,7 @@ func main() {
 			// Watch-provider syncs rebuild a profile's recommendations once
 			// per run that imported something.
 			if watchProviderService != nil {
-				watchProviderService.WithSignalsChangedNotifier(evt.NewImportedStateNotifier(deps.EventsHub, recWorker))
+				watchProviderService.WithSignalsChangedNotifier(recWorker)
 			}
 			// A scope policy can change every profile's scope, and cached
 			// rows are built under it. The first node to load a new policy

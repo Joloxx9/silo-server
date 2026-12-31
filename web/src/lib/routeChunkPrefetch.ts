@@ -18,15 +18,13 @@ export type RouteChunkImport = () => Promise<unknown>;
 export const ROUTE_CHUNK_IDLE_TIMEOUT_MS = 2_000;
 
 /**
- * Fetches each import in order, one per idle window with no request in flight,
- * for as long as `wanted` holds. Returns a canceller that stops the remaining
- * warm-ups; imports already in flight are left alone since their result lands
- * in the module cache either way.
+ * Fetches each import in order, one per idle window. Returns a canceller that
+ * stops the remaining warm-ups; imports already in flight are left alone since
+ * their result lands in the module cache either way.
  */
-export function prefetchRoutes(
+export function prefetchHomeRoutes(
   imports: readonly RouteChunkImport[],
   client: QueryClient,
-  wanted: () => boolean,
 ): () => void {
   if (!speculationAllowed()) return () => {};
 
@@ -38,9 +36,10 @@ export function prefetchRoutes(
     if (cancelled || !load || !speculationAllowed()) return;
     cancelPending = scheduleWhenIdle(() => {
       cancelPending = null;
-      if (cancelled || !wanted() || !speculationAllowed()) return;
-      // Completing a partial row and other reads can start after the page's
-      // main reads settle. Yield to those requests, then retry this import.
+      // A lazy destination can keep Home mounted after the URL has changed.
+      if (cancelled || window.location.pathname !== "/" || !speculationAllowed()) return;
+      // Completing a partial row and other reads can start after the main row
+      // queue settles. Yield to those requests, then retry this import.
       if (client.isFetching() > 0) {
         const stop = client.getQueryCache().subscribe(({ type }) => {
           if (type !== "updated" && type !== "removed") return;

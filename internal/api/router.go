@@ -2999,12 +2999,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.EventsHub != nil {
 			historyImportSvc.AddObserver(evt.NewHistoryImportObserver(deps.EventsHub))
 		}
-		var recSignals evt.SignalsNotifier
 		if deps.RecWorker != nil {
-			recSignals = deps.RecWorker
+			historyImportSvc.SetSignalsChangedNotifier(deps.RecWorker)
 		}
-		importedState := evt.NewImportedStateNotifier(deps.EventsHub, recSignals)
-		historyImportSvc.SetSignalsChangedNotifier(importedState)
 		historyImportSvc.StartBackgroundWork(deps.WorkQueues)
 		historyImportHandler = handlers.NewHistoryImportHandler(historyImportSvc)
 		if deps.UserStoreProvider != nil {
@@ -3012,7 +3009,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
 			webhookSyncSvc.SetSettings(settingsRepo)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
-			webhookSyncSvc.SetSignalsChangedNotifier(importedState)
+			if deps.RecWorker != nil {
+				webhookSyncSvc.SetSignalsChangedNotifier(deps.RecWorker)
+			}
 			webhookSyncHandler = handlers.NewWebhookSyncHandler(webhookSyncSvc, deps.UserStoreProvider)
 		}
 	}
