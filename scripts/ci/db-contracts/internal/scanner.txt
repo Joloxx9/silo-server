@@ -107,10 +107,10 @@
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
 
-# A rescan leaves unchanged extras alone, and moves them when their film is rematched,
-# also while it is still busy with another extra.
+# A rescan leaves unchanged extras alone, and moves them when their film is rematched
+# or reads them again when their file is replaced, also while it is busy with another extra.
 ./internal/scanner TestRescanOfUnchangedExtrasDB
-./internal/scanner TestRematchWhileCheckingUnchangedExtrasDB
+./internal/scanner TestChangesWhileCheckingUnchangedExtrasDB
 
 # Extras in one folder each keep the picture beside their own file.
 ./internal/scanner TestExtrasKeepTheirOwnPicturesDB
@@ -118,3 +118,6 @@
 ./internal/scanner TestCanceledScanLeavesHangingPicturesDB
 # A season an admin split off by hand gets the other show's NFO and artwork again.
 ./internal/scanner TestSplitByYearOnlyDB
+# A share that goes away during a scan does not take the extras' stored pictures with it.
+./internal/scanner TestExtraPicturesSurviveALostShareDB
+
