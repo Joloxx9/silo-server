@@ -1575,9 +1575,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		progressHandler = handlers.NewProgressHandler(deps.UserStoreProvider)
 		progressHandler.EventsHub = deps.EventsHub
 		progressHandler.CompletionObserver = deps.WatchCompletionObserver
-		if settingsRepo != nil {
-			progressHandler.SettingsRepo = settingsRepo
-		}
+		progressHandler.SettingsRepo = adminDefaults
 		if deps.DB != nil {
 			progressHandler.LibraryLookup = catalog.NewLibraryItemRepository(deps.DB)
 		}
@@ -1902,6 +1900,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if settingsRepo != nil {
 			playbackHandler.SettingsRepo = settingsRepo
 		}
+		playbackHandler.AdminDefaults = adminDefaults
 		if deps.FileRepo != nil {
 			playbackHandler.FileVersionFetcher = deps.FileRepo
 		}
@@ -3017,7 +3016,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.UserStoreProvider != nil {
 			webhookSyncSvc := webhooksync.NewService(webhooksync.NewRepository(deps.DB, deps.SecretCipher), historyRepo, deps.UserStoreProvider)
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
-			webhookSyncSvc.SetSettings(settingsRepo)
+			webhookSyncSvc.SetSettings(adminDefaults)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
 			webhookSyncSvc.SetSignalsChangedNotifier(importedState)
 			webhookSyncHandler = handlers.NewWebhookSyncHandler(webhookSyncSvc, deps.UserStoreProvider)
