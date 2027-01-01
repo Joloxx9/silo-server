@@ -97,3 +97,6 @@
 ./internal/metadata TestMixedEpisodeYearsMatchDB
 # Each scan searches again for a show mixed from different releases.
 ./internal/metadata TestMixedEpisodeYearsWaitDB
+
+# A canceled library scan takes connections meant for the people browsing.
+./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB
