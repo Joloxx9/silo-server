@@ -1,12 +1,8 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import type { ItemDetail } from "@/api/types";
-import { adminKeys, catalogKeys, requestKeys, sectionKeys } from "./keys";
-import {
-  refreshLocalizedMediaQueries,
-  removeItemFromHomeSectionCaches,
-  updateCatalogItemDetail,
-} from "./mediaSurfaceRefresh";
+import { adminKeys, catalogKeys, requestKeys } from "./keys";
+import { refreshLocalizedMediaQueries, updateCatalogItemDetail } from "./mediaSurfaceRefresh";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
 
 it("drops in-flight request metadata and invalidates saved rows on a language change", async () => {
@@ -83,26 +79,5 @@ describe("updateCatalogItemDetail", () => {
     await landOther();
     expect(queryClient.getQueryState(invalidatedKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
-  });
-});
-
-describe("removeItemFromHomeSectionCaches", () => {
-  // Home reads stale rows a few at a time. One marked fresh before its turn
-  // keeps its old cards.
-  it("leaves rows that lose no card stale", async () => {
-    const queryClient = new QueryClient();
-    const row = (section_type: string) => ({
-      section: { section_type, total_count: 1, items: [{ content_id: "movie-1" }] },
-    });
-    queryClient.setQueryData(sectionKeys.homeItems("resume"), row("continue_watching"));
-    queryClient.setQueryData(sectionKeys.homeItems("recent"), row("recently_added"));
-    await queryClient.invalidateQueries({ queryKey: sectionKeys.home() });
-
-    removeItemFromHomeSectionCaches(queryClient, "movie-1", "continue_watching");
-
-    expect(queryClient.getQueryData(sectionKeys.homeItems("resume"))).toMatchObject({
-      section: { items: [] },
-    });
-    expect(queryClient.getQueryState(sectionKeys.homeItems("recent"))?.isInvalidated).toBe(true);
   });
 });

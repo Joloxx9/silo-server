@@ -76,7 +76,6 @@ export function useToggleFavorite(itemId: string) {
         itemId,
         skipItemDetail: true,
         skipSimilarItems: true,
-        homeTitles: new Set([itemId]),
       });
     },
   });
