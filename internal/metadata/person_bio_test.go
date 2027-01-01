@@ -1,0 +1,102 @@
+package metadata
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// bioProviderStub answers person lookups with the biography of a language and,
+// like TVDB, with fallback when it has none.
+type bioProviderStub struct {
+	bios     map[string]string
+	fallback string
+}
+
+func (p bioProviderStub) Slug() string { return "stub" }
+func (p bioProviderStub) Name() string { return "Stub" }
+func (p bioProviderStub) GetPersonDetail(_ context.Context, req PersonDetailRequest) (*PersonDetailResult, error) {
+	bio, ok := p.bios[req.Language]
+	if !ok {
+		bio = p.fallback
+	}
+	return &PersonDetailResult{Bio: bio}, nil
+}
+
+func TestProviderBioRejectsEnglishFallbackAndEditedBase(t *testing.T) {
+	const english, polish = "An actor.", "Aktor."
+	for name, tc := range map[string]struct {
+		base     string
+		provider bioProviderStub
+		want     string
+	}{
+		"own translation":              {english, bioProviderStub{bios: map[string]string{"en": english, "pl": polish}}, polish},
+		"no stored biography":          {"", bioProviderStub{bios: map[string]string{"pl": polish}}, polish},
+		"English fallback":             {"", bioProviderStub{fallback: english}, ""},
+		"fallback differs from stored": {"Another source.", bioProviderStub{fallback: english}, ""},
+		"stored text was edited":       {"Edited by an admin.", bioProviderStub{bios: map[string]string{"en": english, "pl": polish}}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := providerBio(t.Context(), []Provider{tc.provider}, models.Person{ID: 1, TmdbID: "1", Bio: tc.base}, "pl")
+			if err != nil || got != tc.want {
+				t.Fatalf("providerBio = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+type bioStoreStub struct {
+	stored  string
+	source  string
+	claimed bool
+}
+
+func (s *bioStoreStub) LocalizedBio(context.Context, int64, string, string) (string, error) {
+	return s.stored, nil
+}
+
+func (s *bioStoreStub) ClaimBioLocalization(context.Context, int64, string, string, time.Duration) (bool, error) {
+	s.claimed = true
+	return true, nil
+}
+
+func (s *bioStoreStub) FinishBioLocalization(_ context.Context, _ int64, _, _, bio, source string, _ time.Duration) error {
+	s.stored, s.source = bio, source
+	return nil
+}
+
+type bioTranslatorStub struct{}
+
+func (bioTranslatorStub) TranslateBio(_ context.Context, _, bio, language string) (string, error) {
+	return language + ": " + bio, nil
+}
+
+func TestPersonBioTranslatesOnlyForAViewInAnotherLanguage(t *testing.T) {
+	person := models.Person{ID: 1, Name: "Example", Bio: "An actor."}
+	for name, tc := range map[string]struct {
+		language string
+		start    bool
+		want     string
+	}{
+		"view":             {"pl", true, "pl: An actor."},
+		"prefetch":         {"pl", false, "An actor."},
+		"English profile":  {"en-GB", true, "An actor."},
+		"no language set":  {"", true, "An actor."},
+		"original wording": {"x-silo-original", true, "An actor."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &bioStoreStub{}
+			svc := NewPersonBioService(t.Context(), store, nil, bioTranslatorStub{})
+			got := svc.Bio(t.Context(), person, catalog.AccessFilter{ProfilePreferredLanguage: tc.language}, tc.start)
+			if got != tc.want {
+				t.Fatalf("Bio = %q, want %q", got, tc.want)
+			}
+			if translated := tc.want != person.Bio; store.claimed != translated || (translated && store.source != models.LocalizationSourceAI) {
+				t.Fatalf("claimed = %v, source = %q", store.claimed, store.source)
+			}
+		})
+	}
+}

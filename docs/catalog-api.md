@@ -257,6 +257,15 @@ responses remain an `{items}` collection with string IDs.
 as a view: when the person's metadata is incomplete or stale and no provider lookup
 ran recently, the server queues a background refresh.
 
+`bio` is in the profile's `preferred_metadata_language` when that is set to
+another language than English. The first view of a person looks the biography up:
+a metadata provider's own text is used when it has one, otherwise the stored
+English text is translated with AI if `metadata_ai.enabled` is on and
+`metadata_ai.on_view` is not `off`. That view waits up to three seconds for the
+result; a slower one is stored and returned by the next read, and until then, or
+when neither source has the text, `bio` is English. People search results, a
+prefetch and the Jellyfin-compatible routes never start a lookup.
+
 Person detail and `POST /api/v2/catalog/people/{id}/refresh` (`refreshPerson`)
 apply the same visibility rule as a people search without `media_scope`: the
 viewer must be able to see at least one of the person's credits. Otherwise both

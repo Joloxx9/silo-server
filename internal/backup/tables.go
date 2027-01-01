@@ -81,7 +81,9 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// Dialogue transcripts, digests, recaps and their translations: derived
 	// from media files, rebuilt on demand.
 	"dialogue_transcripts", "dialogue_digests", "dialogue_recaps", "dialogue_recap_translations",
-	"dialogue_digest_translations"}
+	"dialogue_digest_translations",
+	// Biographies in other languages, looked up again when a person is opened.
+	"person_bio_localizations"}
 
 const (
 	tableIntroFingerprints   = "media_intro_fingerprints"

@@ -2558,6 +2558,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	// Metadata AI translation (descriptions into the localization tables).
 	var metadataAIHandler *handlers.MetadataAIHandler
+	var bioTranslator metadata.PersonBioTranslator
 	if deps.DB != nil && deps.Config != nil && aiClient != nil {
 		mtRepo := metadatatranslation.NewPgRepository(deps.DB)
 		mtConfig := func(cfg *config.Config) metadatatranslation.Config {
@@ -2585,6 +2586,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				mtService.UpdateConfig(mtConfig(updated))
 			})
 		}
+		bioTranslator = mtService
 		metadataAIHandler = handlers.NewMetadataAIHandler(mtService)
 		if itemRepo != nil {
 			metadataAIHandler.ItemAccess = itemRepo
@@ -2616,6 +2618,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}); ok {
 			mt.SetAutoTranslator(mtService)
 		}
+	}
+	if peopleHandler != nil {
+		// Without person providers on this node a biography is only translated.
+		bioProvider, _ := deps.PersonRefresher.(metadata.PersonBioProvider)
+		peopleHandler.SetBioLocalizer(metadata.NewPersonBioService(deps.AppContext, deps.PersonRepo, bioProvider, bioTranslator))
 	}
 
 	// Build section handler if DB is available.

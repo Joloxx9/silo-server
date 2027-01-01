@@ -28,6 +28,12 @@ type PersonRefresher interface {
 	RefreshPerson(ctx context.Context, id int64) (*models.Person, error)
 }
 
+// PersonBioLocalizer serves a person's biography in the viewer's language;
+// see metadata.PersonBioService.
+type PersonBioLocalizer interface {
+	Bio(ctx context.Context, person models.Person, filter catalog.AccessFilter, start bool) string
+}
+
 var personRefreshRate = ratelimit.Rate{
 	RequestsPerSecond: 10,
 	RequestsPerMinute: 10,
@@ -43,6 +49,7 @@ type PeopleHandler struct {
 	refreshQueue    PersonRefreshQueue
 	refresher       PersonRefresher
 	refreshLimiter  ratelimit.RateLimiter
+	bios            PersonBioLocalizer
 }
 
 // NewPeopleHandler creates a new people handler.
@@ -71,6 +78,12 @@ func (h *PeopleHandler) SetRefreshQueue(queue PersonRefreshQueue) {
 
 func (h *PeopleHandler) SetRefreshService(refresher PersonRefresher) {
 	h.refresher = refresher
+}
+
+// SetBioLocalizer makes person detail answer biographies in the viewer's
+// language instead of always in English.
+func (h *PeopleHandler) SetBioLocalizer(bios PersonBioLocalizer) {
+	h.bios = bios
 }
 
 type PersonView struct {

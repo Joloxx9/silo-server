@@ -127,6 +127,30 @@ type itemSeasonRepository interface {
 	GetByID(ctx context.Context, contentID string) (*models.Season, error)
 }
 
+// personBioReader reads a biography stored in another language than English.
+type personBioReader interface {
+	LocalizedBio(ctx context.Context, id int64, language, baseBio string) (string, error)
+}
+
+// personOverview is the person's biography in the viewer's language when one is
+// stored, and the English one otherwise. Only the native person page looks up a
+// missing one.
+func (h *ItemsHandler) personOverview(ctx context.Context, person models.Person, filter catalog.AccessFilter) string {
+	bios, ok := h.personRepo.(personBioReader)
+	language := catalog.PersonBioLanguage(filter)
+	if !ok || language == "" {
+		return person.Bio
+	}
+	bio, err := bios.LocalizedBio(ctx, person.ID, language, person.Bio)
+	if err != nil {
+		slog.WarnContext(ctx, "jellycompat: localized biography read failed", "person_id", person.ID, "error", err)
+	}
+	if err != nil || bio == "" {
+		return person.Bio
+	}
+	return bio
+}
+
 // itemPersonRepository is what GET /Items/{id} needs to answer a person.
 type itemPersonRepository interface {
 	GetVisible(ctx context.Context, id int64, filter catalog.AccessFilter) (*models.Person, error)
@@ -583,6 +607,8 @@ func (h *ItemsHandler) handlePersonItem(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
+	overview := h.personOverview(r.Context(), *person, access)
+
 	var photoURL string
 	if h.detailSvc != nil && person.PhotoPath != "" {
 		photoURL = compatPresignImage(h.detailSvc, r.Context(), person.PhotoPath, "poster", compatCardImageSize)
@@ -594,7 +620,7 @@ func (h *ItemsHandler) handlePersonItem(w http.ResponseWriter, r *http.Request, 
 		Type:     "Person",
 		ServerID: h.mapper.serverID,
 		SortName: firstNonEmpty(person.SortName, person.Name),
-		Overview: person.Bio,
+		Overview: overview,
 	}
 
 	if person.BirthDate != nil {

@@ -273,7 +273,8 @@ func (h *PeopleHandler) SearchPeopleScoped(ctx context.Context, query string, li
 // Person answers one person the viewer can see through at least one credit
 // (the people search predicate); any other person is not found, like an
 // unknown ID. A view (queueRefresh) also queues a provider refresh when one is
-// due; a speculative prefetch leaves that to the sweep.
+// due; a speculative prefetch leaves that to the sweep. Likewise only a view
+// looks up a biography missing in the viewer's language.
 func (h *PeopleHandler) Person(ctx context.Context, id int64, queueRefresh bool, filter catalog.AccessFilter) (PersonView, error) {
 	person, err := h.visiblePerson(ctx, id, filter)
 	if err != nil {
@@ -282,7 +283,11 @@ func (h *PeopleHandler) Person(ctx context.Context, id int64, queueRefresh bool,
 	if queueRefresh {
 		h.enqueuePersonRefreshIfDue(*person)
 	}
-	return h.toResponse(ctx, *person), nil
+	shown := *person
+	if h.bios != nil {
+		shown.Bio = h.bios.Bio(ctx, shown, filter, queueRefresh)
+	}
+	return h.toResponse(ctx, shown), nil
 }
 
 // RefreshPerson queues a provider refresh of the person for the viewer
