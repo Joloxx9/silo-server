@@ -155,7 +155,7 @@ func defaultSettingsFor(l string) Settings {
 			BackgroundColor: "#0f1115",
 			CardColor:       "#181b22",
 			TextColor:       "#f2f3f5",
-			MutedColor:      "#9aa0ab",
+			MutedColor:      "#bcc2cc",
 			HeaderTitle:     "New on {{server_name}}",
 			Intro:           "Here's what just landed on the server.",
 			FooterText:      "You're receiving this because you signed up for new media alerts.",
@@ -211,6 +211,11 @@ func (s *Settings) normalize() {
 		}
 	}
 	s.Layout.normalize()
+	// The first default grey turned too dim in Gmail's dark mode; saved
+	// settings carry it along, so it gives way to the current one.
+	if strings.EqualFold(s.Theme.MutedColor, "#9aa0ab") {
+		s.Theme.MutedColor = def.Theme.MutedColor
+	}
 	s.followLanguageDefaults()
 	s.Recap.PopularCount = clamp(s.Recap.PopularCount, 1, 20)
 	s.Recap.PopularMinViewers = clamp(s.Recap.PopularMinViewers, 1, 50)

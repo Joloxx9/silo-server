@@ -255,12 +255,14 @@ func layoutVars(data map[string]any, l lang, layout Layout, movies, shows []map[
 		if blocks[i]["half"] == true && i+1 < len(blocks) && blocks[i+1]["half"] == true {
 			left, right := blocks[i], blocks[i+1]
 			left["pad"], right["pad"] = "0 6px 0 0", "0 0 0 6px"
+			alignPickLines(left, right)
 			rows = append(rows, map[string]any{"blocks": []map[string]any{left, right}})
 			i++
 			continue
 		}
 		// A half section without a partner takes the whole row.
 		blocks[i]["half"], blocks[i]["pad"] = false, "0"
+		alignPickLines(blocks[i])
 		rows = append(rows, map[string]any{"blocks": []map[string]any{blocks[i]}})
 	}
 	// Grid cells are sized once the block's width is known.
@@ -273,7 +275,7 @@ func layoutVars(data map[string]any, l lang, layout Layout, movies, shows []map[
 }
 
 // pairVars puts list or card items two to a row as even cards: poster,
-// label, title, episode range (runtime for a movie) and ratings, without
+// label, title, episode range (runtime for a movie) with year, and ratings, without
 // synopses or episode lists. The template gives each line its own table row
 // shared by both cards, so a title that wraps further grows both cards
 // alike; Gmail's app ignores overflow:hidden, so a fixed-height box cannot.
@@ -296,14 +298,15 @@ func pairVars(block map[string]any, items []map[string]any, half bool) {
 		rows = append(rows, map[string]any{"cells": cells, "fill": fill})
 	}
 	block["pair_rows"] = rows
-	// Every line is always there, so movie and show cards side by side match.
-	block["pair_pick_line"], block["pair_badge_line"], block["pair_ratings_line"] = true, true, true
+	// These lines are always there, so movie and show cards side by side
+	// match; alignPickLines decides about the label line.
+	block["pair_badge_line"], block["pair_ratings_line"] = true, true
 	// Cell width inside the 600px email, for posterless placeholders.
 	width := (designedRowWidth-20)/2 - 20
-	title, titleLine, small := 15, 20, 12
+	title, titleLine, small := 16, 21, 13
 	if half {
 		width = ((designedRowWidth-12)/2-20)/2 - 20
-		title, titleLine, small = 13, 17, 11
+		title, titleLine, small = 14, 18, 12
 	}
 	block["pair_width"] = width
 	// The frame follows the 2:3 poster at the cell's real width, which runs
@@ -311,6 +314,31 @@ func pairVars(block map[string]any, items []map[string]any, half bool) {
 	block["pair_poster_height"] = (width + 8) * 3 / 2
 	block["pair_title_px"], block["pair_title_height"] = title, titleLine*2
 	block["pair_title_line"], block["pair_small_px"] = titleLine, small
+}
+
+// alignPickLines gives card rows a line for the "on your watchlist" label
+// only where a card has one. Blocks shown side by side decide together, so
+// their rows stay level.
+func alignPickLines(blocks ...map[string]any) {
+	labelled := map[int]bool{}
+	each := func(visit func(i int, row map[string]any)) {
+		for _, block := range blocks {
+			rows, _ := block["pair_rows"].([]map[string]any)
+			for i, row := range rows {
+				visit(i, row)
+			}
+		}
+	}
+	each(func(i int, row map[string]any) {
+		has := false
+		for _, cell := range row["cells"].([]map[string]any) {
+			has = has || str(cell["pick_label"]) != ""
+		}
+		// Phones stack the blocks, so there a row without labels drops the line.
+		row["pick_empty"] = !has
+		labelled[i] = labelled[i] || has
+	})
+	each(func(i int, row map[string]any) { row["pair_pick_line"] = labelled[i] })
 }
 
 // gridVars splits items into poster rows sized for the block's width.
@@ -434,7 +462,7 @@ func (l lang) layoutLabels() map[string]string {
 		return map[string]string{
 			"t_movies": "Nowe filmy", "t_shows": "Nowe odcinki i seriale", "t_popular": "Najpopularniejsze na serwerze",
 			"t_your_day": "Twój dzień", "t_your_week": "Twój tydzień", "t_watched": "oglądania",
-			"t_top_show": "Najczęściej oglądany przez Ciebie serial:", "t_recently": "Ostatnio:",
+			"t_top_show": "Najczęściej oglądany przez Ciebie serial", "t_recently": "Ostatnio oglądane",
 			"t_no_plays_day":  "Dziś nie było seansów — poniżej nowości, od których warto zacząć.",
 			"t_no_plays_week": "W tym tygodniu nie było seansów — poniżej nowości, od których warto zacząć.",
 			"t_quiet_day":     "Dziś nie pojawiło się nic nowego. To dobry moment, żeby nadrobić zaległości!",
@@ -446,7 +474,7 @@ func (l lang) layoutLabels() map[string]string {
 	return map[string]string{
 		"t_movies": "New movies", "t_shows": "New episodes and shows", "t_popular": "Popular on the server",
 		"t_your_day": "Your day", "t_your_week": "Your week", "t_watched": "watched",
-		"t_top_show": "Most watched show:", "t_recently": "Recently:",
+		"t_top_show": "Your most watched show", "t_recently": "Recently watched",
 		"t_no_plays_day":  "Nothing watched today. Here's something to start with.",
 		"t_no_plays_week": "Nothing watched this week. Here's something to start with.",
 		"t_quiet_day":     "Nothing new arrived today. A good moment to catch up!",
