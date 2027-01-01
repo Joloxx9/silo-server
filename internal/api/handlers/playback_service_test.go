@@ -1041,6 +1041,7 @@ func TestStopPlaybackV2FinishesAfterClientHangsUp(t *testing.T) {
 		t.Fatalf("watch history = %+v, %v; want one row", history, err)
 	}
 }
+
 // TestPlaybackMutationsV2KeepAnotherAppToItsStreams: progress, stop, replan
 // and route events check the account and profile, so a session another app opened,
 // acting as the same profile, could move or end a stream the person's other
