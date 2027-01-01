@@ -54,6 +54,8 @@ func (p Play) seconds() float64 {
 	return p.WatchedSeconds
 }
 
+// summarizePlays adds up every play of a minute or more, but counts a movie
+// or episode as watched only when one of its plays reached the end.
 func summarizePlays(plays []Play) personalStats {
 	var st personalStats
 	movies := map[string]bool{}
@@ -72,15 +74,21 @@ func summarizePlays(plays []Play) personalStats {
 		name := p.MediaTitle
 		switch p.MediaType {
 		case "movie":
-			movies[p.MediaItemID] = true
+			if p.Completed {
+				movies[p.MediaItemID] = true
+			}
 		case "episode":
-			episodes[p.MediaItemID] = true
+			if p.Completed {
+				episodes[p.MediaItemID] = true
+			}
 			if p.SeriesTitle != "" {
+				name = p.SeriesTitle
+			}
+			if p.SeriesTitle != "" && p.Completed {
 				if showEpisodes[p.SeriesTitle] == nil {
 					showEpisodes[p.SeriesTitle] = map[string]bool{}
 				}
 				showEpisodes[p.SeriesTitle][p.MediaItemID] = true
-				name = p.SeriesTitle
 			}
 		}
 		if name != "" && !recent[name] && len(st.Recent) < 5 {
