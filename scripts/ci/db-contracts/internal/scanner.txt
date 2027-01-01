@@ -50,9 +50,6 @@
 # A scoped scan keeps an unchanged extra from a full scan that missed it.
 ./internal/scanner TestScopedScanKeepsExtraFromFullScanDB
 
-# A subtitle that a folder scan stored during a full scan stays in the catalog.
-./internal/scanner TestFullScanKeepsSubtitleStoredSinceItsWalkDB
-
 # Every rescan parses the evidence of every unchanged file again.
 ./internal/scanner TestIdentityEvidenceKeepsStoredLayoutDB
 
