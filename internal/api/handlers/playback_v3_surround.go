@@ -25,15 +25,15 @@ var surroundFallbackReasonsV3 = map[string]bool{
 	transcodingDisabledReasonV3:      true,
 }
 
-// replanWithoutOptionalRouteV3 re-plans once without a refused optional route:
-// a surround conversion, or an HLS copy chosen so the client can keep it. Both
-// only improve on a route the client can already play, so a refusal falls back
-// to that route instead of failing playback. A
-// refusal raised after the attempt was persisted is left alone: the attempt ID
-// is spent. So is a session that ended while its route was prepared: a stop
-// that lands then is final. plannerInput reports false when the fallback
-// cannot be planned faithfully, and the refusal then stands. The fallback
-// passes through the same progressive-remux escalation as a first plan.
+// replanWithoutOptionalRouteV3 re-plans once without a refused optional route: a
+// surround conversion, or an HLS copy the client does better with. Both only
+// improve on a route the client can already play, so a refusal falls back to that
+// route instead of failing playback. A refusal raised after the attempt was
+// persisted is left alone: the attempt ID is spent. So is a session that ended
+// while its route was prepared: a stop that lands then is final. plannerInput
+// reports false when the fallback cannot be planned faithfully, and the refusal
+// then stands. The fallback passes through the same progressive-remux escalation
+// as a first plan.
 func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode mediaAuthModeV3, plannerInput func() (playback.PlannerInputV3, bool), result playback.PlannerResultV3, refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
 	if refusal == nil || refusal.attemptPersisted || refusal.reason == terminalSessionExpiredV3 ||
 		!refusal.routePreparation && !surroundFallbackReasonsV3[refusal.reason] || !result.OptionalRoute() {
@@ -43,7 +43,7 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 	if !ok {
 		return result, false
 	}
-	next.IgnoreClientCache = true
+	next.IgnoreHLSPreference = true
 	// Each codec is its own attempt key, and the fallback plans from a fresh
 	// capability snapshot, which can offer the other codec. Exclude every
 	// conversion it proposes; there are only two.
@@ -65,6 +65,12 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 		refused = fallback
 	}
 	if fallback.OptionalRoute() {
+		return result, false
+	}
+	// Without a reachable progressive remux, the preferred copy was the only
+	// copy route, and the escalation below would encode the video instead.
+	if result.PreferredHLSCopy && fallback.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 &&
+		!h.progressiveRemuxRouteAvailableV3(ctx, mode) {
 		return result, false
 	}
 	fallback, escalateErr := h.escalateRefusedProgressiveRemuxV3(ctx, mode, func() playback.PlannerInputV3 { return next }, fallback)
