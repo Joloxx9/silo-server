@@ -5223,10 +5223,10 @@ func (s *DetailService) prepareBrowseFiles(ctx context.Context, files []*models.
 
 type playbackProbesKey struct{}
 
-// WithPlaybackProbes marks a detail read that prepares a play or an offline
-// copy. It waits for a probe repair every time, as native playback does, where
-// a page answers with what is stored once a file could not be probed. Jellyfin
-// clients start playback from the item detail and have no other probe.
+// WithPlaybackProbes marks a detail read that picks a file to send: for a play,
+// a download, an offline copy or a Watch Together room. It waits for a probe
+// repair every time, as native playback does, where a page answers with what is
+// stored once a file could not be probed.
 func WithPlaybackProbes(ctx context.Context) context.Context {
 	return context.WithValue(ctx, playbackProbesKey{}, true)
 }
@@ -5242,19 +5242,23 @@ func (s *DetailService) prepareFiles(ctx context.Context, files []*models.MediaF
 			continue
 		}
 		if s.probeEnsurer != nil {
-			ensure := s.probeEnsurer.EnsureProbeForPage
-			if ctx.Value(playbackProbesKey{}) != nil {
-				ensure = s.probeEnsurer.EnsureProbeOnly
+			// Each call returns the best row it has, even with an error.
+			var ensured *models.MediaFile
+			switch playback := ctx.Value(playbackProbesKey{}) != nil; {
+			case playback && withCopySafety:
+				ensured, _ = s.probeEnsurer.EnsureCopySafetyCached(ctx, file)
+			case playback:
+				ensured, _ = s.probeEnsurer.EnsureProbeOnly(ctx, file)
+			default:
+				var err error
+				ensured, err = s.probeEnsurer.EnsureProbeForPage(ctx, file)
+				// Asking about an incomplete row would probe the file again.
+				if err == nil && withCopySafety {
+					ensured, _ = s.probeEnsurer.EnsureCopySafetyCached(ctx, ensured)
+				}
 			}
-			ensured, err := ensure(ctx, file)
 			if ensured != nil {
 				file = ensured
-			}
-			// Asking about an incomplete row would probe the file again.
-			if err == nil && withCopySafety {
-				if ensured, err = s.probeEnsurer.EnsureCopySafetyCached(ctx, file); err == nil && ensured != nil {
-					file = ensured
-				}
 			}
 		}
 		if withCopySafety && s.copySafetyRacer != nil && file.ID > 0 && file.VideoCopySafetyUnknown() {
