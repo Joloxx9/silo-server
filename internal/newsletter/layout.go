@@ -461,7 +461,7 @@ func (l lang) layoutLabels() map[string]string {
 	if l == langPL {
 		return map[string]string{
 			"t_movies": "Nowe filmy", "t_shows": "Nowe odcinki i seriale", "t_popular": "Najpopularniejsze na serwerze",
-			"t_your_day": "Twój dzień", "t_your_week": "Twój tydzień", "t_watched": "oglądania",
+			"t_your_day": "Twój dzień", "t_your_week": "Twój tydzień", "t_watched": "Obejrzane:",
 			"t_top_show": "Najczęściej oglądany przez Ciebie serial", "t_recently": "Ostatnio oglądane",
 			"t_no_plays_day":  "Dziś nie było seansów — poniżej nowości, od których warto zacząć.",
 			"t_no_plays_week": "W tym tygodniu nie było seansów — poniżej nowości, od których warto zacząć.",
@@ -473,7 +473,7 @@ func (l lang) layoutLabels() map[string]string {
 	}
 	return map[string]string{
 		"t_movies": "New movies", "t_shows": "New episodes and shows", "t_popular": "Popular on the server",
-		"t_your_day": "Your day", "t_your_week": "Your week", "t_watched": "watched",
+		"t_your_day": "Your day", "t_your_week": "Your week", "t_watched": "Watched:",
 		"t_top_show": "Your most watched show", "t_recently": "Recently watched",
 		"t_no_plays_day":  "Nothing watched today. Here's something to start with.",
 		"t_no_plays_week": "Nothing watched this week. Here's something to start with.",

@@ -51,7 +51,7 @@ const designedHTMLTemplate = `<!doctype html>
   <div style="font-size:15px;line-height:1.4;color:{{muted_color}};margin-top:2px;"><span class="gmail-screen"><span class="gmail-diff">{{recap_period}}</span></span></div>
   {{#personal_has_activity}}
   {{#personal_watch_time}}<div style="font-size:30px;line-height:1.2;font-weight:700;color:{{accent_color}};margin-top:18px;">{{personal_watch_time}}</div>{{/personal_watch_time}}
-  <div style="font-size:16px;line-height:1.5;color:{{text_color}};margin-top:4px;"><span class="gmail-screen"><span class="gmail-diff">{{#personal_watch_time}}{{t_watched}} · {{/personal_watch_time}}{{personal_movies}} {{personal_movies_label}} · {{personal_episodes}} {{personal_episodes_label}}</span></span></div>
+  <div style="font-size:16px;line-height:1.5;color:{{text_color}};margin-top:4px;"><span class="gmail-screen"><span class="gmail-diff">{{t_watched}} {{personal_movies}} {{personal_movies_label}} · {{personal_episodes}} {{personal_episodes_label}}</span></span></div>
   {{#personal_top_show}}<div style="border-top:1px solid {{divider_color}};margin-top:18px;padding-top:16px;font-size:14px;line-height:1.4;color:{{muted_color}};"><span class="gmail-screen"><span class="gmail-diff">{{t_top_show}}</span></span></div>
   <div style="font-size:17px;line-height:1.4;color:{{text_color}};margin-top:2px;"><span class="gmail-screen"><span class="gmail-diff"><strong>{{personal_top_show}}</strong> · {{personal_top_show_label}}</span></span></div>{{/personal_top_show}}
   {{#has_personal_recent}}<div style="border-top:1px solid {{divider_color}};margin-top:16px;padding-top:16px;font-size:14px;line-height:1.4;color:{{muted_color}};"><span class="gmail-screen"><span class="gmail-diff">{{t_recently}}</span></span></div>
