@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -49,13 +50,15 @@ func NewContinueWatchingProgressFilter(pool *pgxpool.Pool) *ContinueWatchingProg
 const supersededProgressPageSize = 500
 
 // supersededProgressMaxPages hard-caps how many completed-history pages the
-// superseded-episode walk reads in one request (supersededProgressMaxRows in
-// the one-query form). The cutoff is the oldest in-progress *episode*, so a
-// single episode left unfinished months ago puts every completion since then
-// in range; on a heavy watcher that reaches the cap on every load. Hitting it
-// means the tail of the completed set went unscanned, so an episode superseded
-// only by an older completion can survive on the Continue Watching row. We log
-// when that happens rather than silently mis-filter.
+// fallback superseded-episode walk reads in one request when the progress store
+// does not share the catalog pool (supersededProgressMaxRows in the one-query
+// form). The cutoff is the oldest in-progress *episode*, so a single episode
+// left unfinished months ago puts every completion since then in range; on a
+// heavy watcher that reaches the cap on every load. Hitting it means the tail
+// of the completed set went unscanned, so an episode superseded only by an
+// older completion can survive on the Continue Watching row. We log when that
+// happens rather than silently mis-filter. Shared-pool PostgreSQL stores join
+// directly against CatalogProgressRelation instead and have no row cap.
 const (
 	supersededProgressMaxPages = 5
 	supersededProgressMaxRows  = supersededProgressMaxPages * supersededProgressPageSize
@@ -65,17 +68,19 @@ const (
 // whose series has a later episode completed more recently than the entry's
 // own progress. Those entries are stale — the viewer already moved past them.
 // Non-episode entries never match.
-func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ProgressLister, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
-	return f.SupersededEpisodeProgressIDsCached(ctx, store, profileID, entries, nil)
+func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx context.Context, store ProgressLister, userID int, profileID string, entries []userstore.WatchProgress) (map[string]struct{}, error) {
+	return f.SupersededEpisodeProgressIDsCached(ctx, store, userID, profileID, entries, nil)
 }
 
 // SupersededEpisodeProgressIDsCached is SupersededEpisodeProgressIDs with a
 // caller-supplied completed-history cache. Callers that ask more than once
 // within a single request — Continue Watching walks its in-progress rows a page
 // at a time — pass one cache across all the calls so the completed side is read
-// once instead of once per page. A nil cache reads it fresh, which is what a
-// one-shot caller wants.
-func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx context.Context, store ProgressLister, profileID string, entries []userstore.WatchProgress, cache *CompletedProgressCache) (map[string]struct{}, error) {
+// once instead of once per page on the fallback path. A nil cache reads it
+// fresh, which is what a one-shot caller wants. When store shares the catalog
+// pool via userstore.CatalogProgressRelationStore, PostgreSQL joins the
+// completed rows itself, without the row cap or the cache.
+func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx context.Context, store ProgressLister, userID int, profileID string, entries []userstore.WatchProgress, cache *CompletedProgressCache) (map[string]struct{}, error) {
 	if f == nil || f.pool == nil {
 		return map[string]struct{}{}, nil
 	}
@@ -104,6 +109,12 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx 
 		}
 	}
 
+	if relStore, ok := store.(userstore.CatalogProgressRelationStore); ok {
+		if relation, relArgs, ok := relStore.CatalogProgressRelation(f.pool, userID, profileID, 4); ok {
+			return f.supersededEpisodeProgressPostgres(ctx, inProgress, oldestInProgress, relation, relArgs)
+		}
+	}
+
 	completed, err := cache.snapshots(ctx, store, profileID, oldestInProgress)
 	if err != nil {
 		return nil, err
@@ -115,7 +126,18 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx 
 	inProgressIDs, inProgressUpdatedAts := splitProgressSnapshots(inProgress)
 	completedIDs, completedUpdatedAts := splitProgressSnapshots(completed)
 	query := buildSupersededEpisodeProgressQuery()
-	rows, err := f.pool.Query(ctx, query, inProgressIDs, inProgressUpdatedAts, completedIDs, completedUpdatedAts)
+	return f.querySupersededEpisodeProgress(ctx, query, inProgressIDs, inProgressUpdatedAts, completedIDs, completedUpdatedAts)
+}
+
+func (f *ContinueWatchingProgressFilter) supersededEpisodeProgressPostgres(ctx context.Context, inProgress []ProgressSnapshot, oldestInProgress time.Time, progressRelation string, relationArgs []any) (map[string]struct{}, error) {
+	inProgressIDs, inProgressUpdatedAts := splitProgressSnapshots(inProgress)
+	args := append([]any{inProgressIDs, inProgressUpdatedAts, oldestInProgress}, relationArgs...)
+	query := buildSupersededEpisodeProgressPostgresQuery(progressRelation)
+	return f.querySupersededEpisodeProgress(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
+}
+
+func (f *ContinueWatchingProgressFilter) querySupersededEpisodeProgress(ctx context.Context, query string, args ...any) (map[string]struct{}, error) {
+	rows, err := f.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying superseded episode progress: %w", err)
 	}
@@ -362,9 +384,52 @@ func splitProgressSnapshots(snapshots []ProgressSnapshot) ([]string, []time.Time
 	return contentIDs, updatedAts
 }
 
+// buildSupersededEpisodeProgressPostgresQuery checks the in-progress episodes
+// against a progress relation in the catalog database, numbered from $4. $3 is
+// the oldest in-progress time: as on the fallback path, only rows completed
+// after it can supersede anything.
+//
+// The CTEs are materialized so the query reads those completions once.
+// Otherwise PostgreSQL underestimates the episodes in a long series and looks
+// up progress for every later episode of every in-progress one. The plain
+// completed and written_at conditions match idx_uwp_profile_completed_cursor.
+// written_at only bounds the read. The comparison uses updated_at, which has
+// the whole-second precision of the in-progress times. Specials (season 0)
+// match only later specials.
+func buildSupersededEpisodeProgressPostgresQuery(progressRelation string) string {
+	return fmt.Sprintf(`
+		WITH in_progress AS MATERIALIZED (
+			SELECT ip.content_id, ip.series_id, ip.season_number, ip.episode_number, snapshot.updated_at
+			FROM unnest($1::text[], $2::timestamptz[]) AS snapshot(content_id, updated_at)
+			JOIN episodes ip ON ip.content_id = snapshot.content_id
+		),
+		recent AS MATERIALIZED (
+			SELECT progress.media_item_id, progress.updated_at
+			FROM %s progress
+			WHERE progress.completed
+			  AND progress.written_at >= $3
+		),
+		done AS MATERIALIZED (
+			SELECT e.series_id, e.season_number, e.episode_number, recent.updated_at
+			FROM recent
+			JOIN episodes e ON e.content_id = recent.media_item_id
+			WHERE e.series_id IN (SELECT series_id FROM in_progress)
+		)
+		SELECT ip.content_id
+		FROM in_progress ip
+		WHERE EXISTS (
+			SELECT 1
+			FROM done
+			WHERE done.series_id = ip.series_id
+			  AND (done.season_number, done.episode_number) > (ip.season_number, ip.episode_number)
+			  AND (done.season_number = 0) = (ip.season_number = 0)
+			  AND done.updated_at > ip.updated_at
+		)`, progressRelation)
+}
+
 // The snapshots arrive as unnest arrays instead of joins against
-// user_watch_progress because per-user progress may live in a SQLite store
-// rather than this Postgres database. Specials (season 0) have no airing
+// user_watch_progress when per-user progress lives outside this Postgres
+// database (separate pool or SQLite store). Specials (season 0) have no airing
 // position, so only a later special supersedes a special, and a special never
 // supersedes a regular episode.
 func buildSupersededEpisodeProgressQuery() string {
