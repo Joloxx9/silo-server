@@ -264,7 +264,9 @@ English text is translated with AI if `metadata_ai.enabled` is on and
 `metadata_ai.on_view` is not `off`. That view waits up to three seconds for the
 result; a slower one is stored and returned by the next read, and until then, or
 when neither source has the text, `bio` is English. People search results, a
-prefetch and the Jellyfin-compatible routes never start a lookup.
+prefetch and the Jellyfin-compatible routes never start a lookup. Reading an
+item's detail starts one in the background for its first ten cast members who
+have an English biography.
 
 Person detail and `POST /api/v2/catalog/people/{id}/refresh` (`refreshPerson`)
 apply the same visibility rule as a people search without `media_scope`: the

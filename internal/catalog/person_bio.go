@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/lang"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // personBioBaseLanguage is the language person refreshes ask providers for,
@@ -56,6 +57,36 @@ func (r *PersonRepository) LocalizedBio(ctx context.Context, id int64, language,
 		return "", fmt.Errorf("read localized biography of person %d: %w", id, err)
 	}
 	return bio, nil
+}
+
+// PeopleMissingBio returns, in the order of ids, the people whose stored
+// biography has no localization in language and may be looked up now.
+func (r *PersonRepository) PeopleMissingBio(ctx context.Context, ids []int64, language string) ([]models.Person, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.id, p.name, p.bio, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid,
+			COALESCE(l.base_hash, ''), COALESCE(l.bio <> '' OR l.retry_at > now(), false)
+		FROM unnest($1::bigint[]) WITH ORDINALITY AS want(id, position)
+		JOIN people p ON p.id = want.id
+		LEFT JOIN person_bio_localizations l ON l.person_id = p.id AND l.language = $2
+		WHERE COALESCE(p.bio, '') <> ''
+		ORDER BY want.position`, ids, language)
+	if err != nil {
+		return nil, fmt.Errorf("list people missing a biography: %w", err)
+	}
+	defer rows.Close()
+	var people []models.Person
+	for rows.Next() {
+		var p models.Person
+		var hash string
+		var settled bool
+		if err := rows.Scan(&p.ID, &p.Name, &p.Bio, &p.TmdbID, &p.ImdbID, &p.TvdbID, &p.PlexGUID, &hash, &settled); err != nil {
+			return nil, fmt.Errorf("scan person missing a biography: %w", err)
+		}
+		if !settled || hash != personBioHash(p.Bio) {
+			people = append(people, p)
+		}
+	}
+	return people, rows.Err()
 }
 
 // ClaimBioLocalization reports whether the caller is to localize the

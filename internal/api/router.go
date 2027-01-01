@@ -2621,7 +2621,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if peopleHandler != nil {
 		// Without person providers on this node a biography is only translated.
 		bioProvider, _ := deps.PersonRefresher.(metadata.PersonBioProvider)
-		peopleHandler.SetBioLocalizer(metadata.NewPersonBioService(deps.AppContext, deps.PersonRepo, bioProvider, bioTranslator))
+		bios := metadata.NewPersonBioService(deps.AppContext, deps.PersonRepo, bioProvider, bioTranslator)
+		peopleHandler.SetBioLocalizer(bios)
+		if catalogResourceHandler != nil {
+			catalogResourceHandler.SetCastBioWarmer(bios)
+		}
 	}
 
 	// Build section handler if DB is available.

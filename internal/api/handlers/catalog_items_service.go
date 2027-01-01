@@ -308,6 +308,7 @@ func (h *CatalogResourceHandler) ItemDetail(ctx context.Context, v ItemViewer, i
 	}
 	h.enrichItemDetail(ctx, v, detail, curates)
 	h.items.maybeRequestStaleDetailMetadataRefresh(ctx, detail)
+	h.warmCastBios(v, detail)
 	return detail, nil
 }
 

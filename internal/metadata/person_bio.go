@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -23,6 +25,16 @@ const (
 	// personBioSlots is how many biographies one node localizes at a time.
 	// A view that finds no slot answers in English and the next view asks.
 	personBioSlots = 4
+	// personBioWarmSlots is how many more it localizes ahead of a view, for
+	// the cast of an opened title. Views have slots of their own, so warming
+	// never makes one answer in English.
+	personBioWarmSlots = 4
+	// personBioWarmTitles is how many titles may have cast waiting. Opening
+	// another one meanwhile warms nothing.
+	personBioWarmTitles = 4
+	// personBioWarmCast is how many of a title's cast are warmed: about the
+	// ones its page shows first.
+	personBioWarmCast = 10
 
 	// How soon a biography that could not be localized is looked up again:
 	// after a provider or AI failure, and when nobody has one.
@@ -35,6 +47,7 @@ type PersonBioStore interface {
 	LocalizedBio(ctx context.Context, id int64, language, baseBio string) (string, error)
 	ClaimBioLocalization(ctx context.Context, id int64, language, baseBio string, lease time.Duration) (bool, error)
 	FinishBioLocalization(ctx context.Context, id int64, language, baseBio, bio, source string, retryAfter time.Duration) error
+	PeopleMissingBio(ctx context.Context, ids []int64, language string) ([]models.Person, error)
 }
 
 // PersonBioProvider finds a biography a metadata provider has in a language,
@@ -50,13 +63,32 @@ type PersonBioTranslator interface {
 }
 
 // PersonBioService serves biographies in the viewer's language. It looks one
-// up when a viewer opens the person, never for a whole cast.
+// up when a viewer opens the person, and ahead of that for the leading cast of
+// a title a viewer opens.
 type PersonBioService struct {
 	appCtx     context.Context //nolint:containedctx // localizations outlive the request that started them
 	store      PersonBioStore
 	provider   PersonBioProvider
 	translator PersonBioTranslator
 	slots      chan struct{}
+	warmSlots  chan struct{}
+	warmTitles chan struct{}
+
+	// running holds this node's localizations in progress, so a view of a
+	// person who is being warmed waits for that result.
+	mu      sync.Mutex
+	running map[personBioKey]*personBioRun
+}
+
+type personBioKey struct {
+	id       int64
+	language string
+}
+
+// personBioRun is one localization; bio is set once done is closed.
+type personBioRun struct {
+	done chan struct{}
+	bio  string
 }
 
 // NewPersonBioService wires the service; provider and translator may be nil.
@@ -66,7 +98,10 @@ func NewPersonBioService(appCtx context.Context, store PersonBioStore, provider 
 	}
 	return &PersonBioService{
 		appCtx: appCtx, store: store, provider: provider, translator: translator,
-		slots: make(chan struct{}, personBioSlots),
+		slots:      make(chan struct{}, personBioSlots),
+		warmSlots:  make(chan struct{}, personBioWarmSlots),
+		warmTitles: make(chan struct{}, personBioWarmTitles),
+		running:    map[personBioKey]*personBioRun{},
 	}
 }
 
@@ -89,22 +124,16 @@ func (s *PersonBioService) Bio(ctx context.Context, person models.Person, filter
 	if !start {
 		return person.Bio
 	}
-	select {
-	case s.slots <- struct{}{}:
-	default:
+	run := s.viewRun(person, language)
+	if run == nil {
 		return person.Bio
 	}
-	done := make(chan string, 1)
-	go func() {
-		defer func() { <-s.slots }()
-		done <- s.localize(person, language)
-	}()
 	timer := time.NewTimer(personBioWait)
 	defer timer.Stop()
 	select {
-	case bio = <-done:
-		if bio != "" {
-			return bio
+	case <-run.done:
+		if run.bio != "" {
+			return run.bio
 		}
 	case <-timer.C:
 	case <-ctx.Done():
@@ -112,8 +141,99 @@ func (s *PersonBioService) Bio(ctx context.Context, person models.Person, filter
 	return person.Bio
 }
 
+// Warm localizes, in the background, the missing biographies of the leading
+// cast of a title the viewer opened. cast is in billing order. People without
+// a stored biography are left to their own page.
+func (s *PersonBioService) Warm(cast []int64, filter catalog.AccessFilter) {
+	language := catalog.PersonBioLanguage(filter)
+	if language == "" || len(cast) == 0 {
+		return
+	}
+	select {
+	case s.warmTitles <- struct{}{}:
+	default:
+		return
+	}
+	ids := slices.Clone(cast[:min(len(cast), personBioWarmCast)])
+	go func() {
+		defer func() { <-s.warmTitles }()
+		readCtx, cancel := context.WithTimeout(s.appCtx, 10*time.Second)
+		defer cancel()
+		people, err := s.store.PeopleMissingBio(readCtx, ids, language)
+		if err != nil {
+			slog.WarnContext(readCtx, "person biography: cast read failed", "component", "metadata", "error", err)
+			return
+		}
+		var wg sync.WaitGroup
+		defer wg.Wait()
+		for _, person := range people {
+			select {
+			case s.warmSlots <- struct{}{}:
+			case <-s.appCtx.Done():
+				return
+			}
+			wg.Go(func() {
+				defer func() { <-s.warmSlots }()
+				if run, started := s.join(person, language); started {
+					s.finish(run, person, language)
+				}
+			})
+		}
+	}()
+}
+
+// viewRun returns the person's localization in progress, or starts one. It is
+// nil when every view slot is taken.
+func (s *PersonBioService) viewRun(person models.Person, language string) *personBioRun {
+	s.mu.Lock()
+	run := s.running[personBioKey{person.ID, language}]
+	s.mu.Unlock()
+	if run != nil {
+		return run
+	}
+	select {
+	case s.slots <- struct{}{}:
+	default:
+		return nil
+	}
+	run, started := s.join(person, language)
+	if !started {
+		<-s.slots
+		return run
+	}
+	go func() {
+		defer func() { <-s.slots }()
+		s.finish(run, person, language)
+	}()
+	return run
+}
+
+// join returns the person's localization in progress, or registers a new one
+// the caller must finish.
+func (s *PersonBioService) join(person models.Person, language string) (run *personBioRun, started bool) {
+	key := personBioKey{person.ID, language}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if run := s.running[key]; run != nil {
+		return run, false
+	}
+	run = &personBioRun{done: make(chan struct{})}
+	s.running[key] = run
+	return run, true
+}
+
+func (s *PersonBioService) finish(run *personBioRun, person models.Person, language string) {
+	defer func() {
+		s.mu.Lock()
+		delete(s.running, personBioKey{person.ID, language})
+		s.mu.Unlock()
+		close(run.done)
+	}()
+	run.bio = s.localize(person, language)
+}
+
 // localize claims, finds and stores the biography. It returns empty when
-// another request holds the claim or none was found.
+// another node is working on it or none was found.
 func (s *PersonBioService) localize(person models.Person, language string) string {
 	ctx, cancel := context.WithTimeout(s.appCtx, personBioTimeout)
 	defer cancel()
@@ -123,7 +243,12 @@ func (s *PersonBioService) localize(person models.Person, language string) strin
 		return ""
 	}
 	if !claimed {
-		return ""
+		// It may have been stored since the caller found it missing.
+		bio, err := s.store.LocalizedBio(ctx, person.ID, language, person.Bio)
+		if err != nil {
+			return ""
+		}
+		return bio
 	}
 	bio, source, retry := s.find(ctx, person, language)
 	// An answer that was paid for is stored even when time has run out.

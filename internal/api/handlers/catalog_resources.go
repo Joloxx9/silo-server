@@ -20,6 +20,32 @@ type CatalogResourceHandler struct {
 	items                  *ItemsHandler
 	watchlistPromoter      WatchlistItemPromoter
 	companionLines         *companion.Lines // nil while dialogue is off
+	castBios               CastBioWarmer
+}
+
+// CastBioWarmer prepares the biographies of a title's cast in the viewer's
+// language; see metadata.PersonBioService.Warm.
+type CastBioWarmer interface {
+	Warm(cast []int64, filter catalog.AccessFilter)
+}
+
+// SetCastBioWarmer makes item detail prepare the cast's biographies, so they
+// are usually ready when the viewer opens a person.
+func (h *CatalogResourceHandler) SetCastBioWarmer(warmer CastBioWarmer) {
+	h.castBios = warmer
+}
+
+func (h *CatalogResourceHandler) warmCastBios(v ItemViewer, detail *catalog.ItemDetail) {
+	if h.castBios == nil {
+		return
+	}
+	cast := make([]int64, 0, len(detail.Cast))
+	for _, credit := range detail.Cast {
+		if id, err := strconv.ParseInt(credit.PersonID, 10, 64); err == nil {
+			cast = append(cast, id)
+		}
+	}
+	h.castBios.Warm(cast, v.Access)
 }
 
 // WatchlistItemPromoter moves the profile's watchlist entry for a title the

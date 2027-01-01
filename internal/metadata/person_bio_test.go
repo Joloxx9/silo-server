@@ -68,6 +68,14 @@ func (s *bioStoreStub) FinishBioLocalization(_ context.Context, _ int64, _, _, b
 	return nil
 }
 
+func (s *bioStoreStub) PeopleMissingBio(_ context.Context, ids []int64, _ string) ([]models.Person, error) {
+	people := make([]models.Person, len(ids))
+	for i, id := range ids {
+		people[i] = models.Person{ID: id, Name: "Example", Bio: "An actor."}
+	}
+	return people, nil
+}
+
 type bioTranslatorStub struct{}
 
 func (bioTranslatorStub) TranslateBio(_ context.Context, _, bio, language string) (string, error) {
@@ -98,5 +106,37 @@ func TestPersonBioTranslatesOnlyForAViewInAnotherLanguage(t *testing.T) {
 				t.Fatalf("claimed = %v, source = %q", store.claimed, store.source)
 			}
 		})
+	}
+}
+
+// blockingBioTranslator answers once released and counts its calls.
+type blockingBioTranslator struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b blockingBioTranslator) TranslateBio(_ context.Context, _, bio, language string) (string, error) {
+	b.started <- struct{}{}
+	<-b.release
+	return language + ": " + bio, nil
+}
+
+// A viewer who opens a person while the title they came from is still warming
+// must get that translation, not the English text or a second paid one.
+func TestPersonBioViewJoinsAWarmingRun(t *testing.T) {
+	translator := blockingBioTranslator{started: make(chan struct{}, 2), release: make(chan struct{})}
+	svc := NewPersonBioService(t.Context(), &bioStoreStub{}, nil, translator)
+	filter := catalog.AccessFilter{ProfilePreferredLanguage: "pl"}
+	svc.Warm([]int64{1}, filter)
+	<-translator.started
+
+	run := svc.viewRun(models.Person{ID: 1, Name: "Example", Bio: "An actor."}, "pl")
+	close(translator.release)
+	<-run.done
+	if run.bio != "pl: An actor." {
+		t.Fatalf("bio = %q", run.bio)
+	}
+	if len(translator.started) != 0 {
+		t.Fatal("the view started a second translation")
 	}
 }
