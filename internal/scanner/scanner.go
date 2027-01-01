@@ -3913,12 +3913,8 @@ func (s *Scanner) processFile(
 			return externalSubs
 		}
 		externalSubsLoaded = true
-		detect := subtitleCache.DetectNew
-		if stored := existingByPath[filePath]; stored != nil && len(stored.ExternalSubtitlePaths) > 0 {
-			detect = subtitleCache.Detect
-		}
 		var subErr error
-		externalSubs, subErr = detect(filePath)
+		externalSubs, subErr = subtitleCache.Detect(filePath)
 		if subErr != nil {
 			// Keep what was found (sidecars beside the video when only a
 			// Subs/ folder failed), but leave the set unchecked so the
