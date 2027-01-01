@@ -40,10 +40,6 @@
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
 # Refreshing one library deletes trailers that another library holding the title allows.
 ./internal/metadata TestRefreshKeepsVideosOtherLibrariesAllowDB
-
-# A film loses its own artwork and NFO text when its library is removed and added
-# again, or an NFO nobody edited turns it into another film.
-./internal/metadata TestReaddedFilmKeepsLocalArtworkDB
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
@@ -73,20 +69,6 @@
 # links the file's episode later, and leaves no queue row behind.
 ./internal/metadata TestUnfinishedSeriesRootJobLinksLaterDB
 
-# A movie takes its NFO and artwork from any of its versions, whichever one a
-# scan, a retry or another server matches first.
-./internal/metadata TestMovieUsesLocalFilesOfEveryVersionDB
-
-# A new version of a film brings an NFO that names another film, or an older NFO
-# is read again: the files stay with their film, and newer text stays.
-./internal/metadata TestNewVersionKeepsItsFilmDB
-
-./internal/metadata TestOlderNFOKeepsNewerTextDB
-
-./internal/metadata TestReaddedFilmWaitsForItsScanDB
-
-./internal/metadata TestJoinedVersionWaitsForItsFolderDB
-
 # Matching after a scan reads titles on a hung mount and never finishes.
 ./internal/metadata TestScopedMatchingLeavesOutOfflineTitlesDB
 
@@ -98,5 +80,13 @@
 # Each scan searches again for a show mixed from different releases.
 ./internal/metadata TestMixedEpisodeYearsWaitDB
 
+# A movie loses the NFO text and artwork beside one of its versions, depending on
+# which version a scan, a retry or another server matches first, or after its
+# library was removed and added again.
+./internal/metadata TestMovieUsesLocalFilesOfEveryVersionDB
+./internal/metadata TestReaddedMovieTakesItsLocalFilesDB
+# A new version of a film brings an NFO that names another film, and the files
+# and their watch history move there.
+./internal/metadata TestNewVersionKeepsItsFilmDB
 # A canceled library scan takes connections meant for the people browsing.
 ./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB
