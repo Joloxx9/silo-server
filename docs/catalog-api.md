@@ -266,7 +266,9 @@ result; a slower one is stored and returned by the next read, and until then, or
 when neither source has the text, `bio` is English. People search results, a
 prefetch and the Jellyfin-compatible routes never start a lookup. Reading an
 item's detail starts one in the background for its first ten cast members who
-have an English biography.
+have an English biography. In a library with `auto_translate_metadata` the same
+is done for titles added in the last seven days, in the library's metadata
+language and without anyone opening them.
 
 Person detail and `POST /api/v2/catalog/people/{id}/refresh` (`refreshPerson`)
 apply the same visibility rule as a people search without `media_scope`: the

@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -74,6 +75,43 @@ func (s *bioStoreStub) PeopleMissingBio(_ context.Context, ids []int64, _ string
 		people[i] = models.Person{ID: id, Name: "Example", Bio: "An actor."}
 	}
 	return people, nil
+}
+
+func (s *bioStoreStub) RecentCastMissingBio(context.Context, time.Time, int, int) ([]catalog.PersonBioWant, error) {
+	wants := make([]catalog.PersonBioWant, 10)
+	for i := range wants {
+		wants[i] = catalog.PersonBioWant{Person: models.Person{ID: int64(i + 1), Bio: "An actor."}, Language: "pl"}
+	}
+	return wants, nil
+}
+
+type countingBioTranslator struct {
+	calls int
+	err   error
+}
+
+func (c *countingBioTranslator) TranslateBio(context.Context, string, string, string) (string, error) {
+	c.calls++
+	return "Aktor.", c.err
+}
+
+// New titles must not send a failing AI provider a whole batch every tick.
+func TestRecentCastStopsWhenTranslationFails(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want int
+	}{
+		"working": {nil, 10},
+		"failing": {errors.New("provider down"), personBioRecentMisses},
+	} {
+		t.Run(name, func(t *testing.T) {
+			translator := &countingBioTranslator{err: tc.err}
+			NewPersonBioService(t.Context(), &bioStoreStub{}, nil, translator).localizeRecentCast(t.Context())
+			if translator.calls != tc.want {
+				t.Fatalf("translated %d, want %d", translator.calls, tc.want)
+			}
+		})
+	}
 }
 
 type bioTranslatorStub struct{}

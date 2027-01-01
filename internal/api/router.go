@@ -2626,6 +2626,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if catalogResourceHandler != nil {
 			catalogResourceHandler.SetCastBioWarmer(bios)
 		}
+		if deps.AppContext != nil && deps.DB != nil {
+			go bios.RunRecentCast(deps.AppContext)
+		}
 	}
 
 	// Build section handler if DB is available.
