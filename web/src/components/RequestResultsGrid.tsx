@@ -1,4 +1,3 @@
-import type { ComponentProps } from "react";
 import type { RequestMediaResult } from "@/api/types";
 import RequestPosterCard from "@/components/RequestPosterCard";
 import { Button } from "@/components/ui/button";
@@ -10,22 +9,17 @@ import { cardGridClasses } from "@/lib/uiCustomization";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
 
-type DiscoverCardProps = Extract<ComponentProps<typeof RequestPosterCard>, { variant: "discover" }>;
-
 /**
  * TMDB titles on the library's poster grid, each with the hover watchlist
  * action. Used by the Discover, studio/network/genre, and search "Request to
  * add" grids.
  */
-export default function RequestResultsGrid<T extends RequestMediaResult>({
+export default function RequestResultsGrid({
   results,
-  cardProps,
   pendingCount = 0,
   className,
 }: {
-  results: T[];
-  /** What a page adds to each card, such as a Request action. */
-  cardProps?: (item: T) => Partial<Omit<DiscoverCardProps, "variant" | "item">>;
+  results: RequestMediaResult[];
   /**
    * Placeholder cards for a page that is loading. They continue the last row
    * rather than starting a grid of their own, so the grid does not jump when
@@ -46,7 +40,6 @@ export default function RequestResultsGrid<T extends RequestMediaResult>({
           onToggleWatchlist={watchlist.enabled ? () => watchlist.toggle(item) : undefined}
           isWatchlistPending={watchlist.isPending(item)}
           fluid
-          {...cardProps?.(item)}
         />
       ))}
       {Array.from({ length: pendingCount }).map((_, index) => (

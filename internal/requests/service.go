@@ -237,9 +237,7 @@ func (s *Service) hydrateCertifications(ctx context.Context, raw *tmdb.MediaPage
 		i, key := i, key
 		group.Go(func() error {
 			cert, err := client.GetCertification(gctx, tmdbMediaType(key.mediaType), key.id)
-			// A title TMDB no longer has is unrated, and so hidden: it must not
-			// fail the page for the others.
-			if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
+			if err != nil {
 				return err
 			}
 			certs[i] = cert

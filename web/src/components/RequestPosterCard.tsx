@@ -42,11 +42,6 @@ type DiscoverProps = {
   onToggleWatchlist?: () => void;
   /** Disables the hover watchlist action while a change is in flight. */
   isWatchlistPending?: boolean;
-  /** Requests the title from the card; shown only while it can be requested. */
-  onRequest?: () => void;
-  isRequesting?: boolean;
-  /** A line below the caption, such as a person's roles. */
-  detail?: string;
   /** When true, fills the parent (use inside grids). Default: the viewer's carousel card width. */
   fluid?: boolean;
 };
@@ -84,9 +79,6 @@ export default function RequestPosterCard(props: RequestPosterCardProps) {
       item={props.item}
       onToggleWatchlist={props.onToggleWatchlist}
       isWatchlistPending={props.isWatchlistPending}
-      onRequest={props.onRequest}
-      isRequesting={props.isRequesting}
-      detail={props.detail}
       fluid={props.fluid}
     />
   );
@@ -96,9 +88,6 @@ function DiscoverCard({
   item,
   onToggleWatchlist,
   isWatchlistPending,
-  onRequest,
-  isRequesting = false,
-  detail,
   fluid,
 }: Omit<DiscoverProps, "variant">) {
   const requestable = item.request.requestable;
@@ -135,18 +124,7 @@ function DiscoverCard({
           />
         ) : null
       }
-      centerAction={
-        requestable && onRequest ? (
-          <RequestAction title={item.title} pending={isRequesting} onRequest={onRequest} />
-        ) : null
-      }
-    >
-      {detail ? (
-        <p dir="auto" className={cn("bidi-text", DETAIL_CLASS)} title={detail}>
-          {detail}
-        </p>
-      ) : null}
-    </ExternalTitleCard>
+    />
   );
 }
 
@@ -230,7 +208,6 @@ function ExternalTitleCard({
   dim,
   badge,
   cornerAction,
-  centerAction,
   children,
 }: {
   title: string;
@@ -243,8 +220,6 @@ function ExternalTitleCard({
   badge?: ReactNode;
   /** A hover action in the poster's bottom-right corner, where library cards keep their menu. */
   cornerAction?: ReactNode;
-  /** A hover action centred on the poster. */
-  centerAction?: ReactNode;
   /** Request details below the caption; pass null for none. */
   children?: ReactNode;
 }) {
@@ -279,7 +254,6 @@ function ExternalTitleCard({
             {badge}
           </div>
         ) : null}
-        {centerAction}
         {cornerAction ? (
           // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
           <div className="absolute right-1.5 bottom-1.5 z-20 sm:right-2.5 sm:bottom-2.5">
