@@ -2627,7 +2627,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			catalogResourceHandler.SetCastBioWarmer(bios)
 		}
 		if deps.AppContext != nil && deps.DB != nil {
-			go bios.RunRecentCast(deps.AppContext)
+			go bios.RunRecentCredits(deps.AppContext)
 		}
 	}
 

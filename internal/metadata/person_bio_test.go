@@ -77,7 +77,7 @@ func (s *bioStoreStub) PeopleMissingBio(_ context.Context, ids []int64, _ string
 	return people, nil
 }
 
-func (s *bioStoreStub) RecentCastMissingBio(context.Context, time.Time, int, int) ([]catalog.PersonBioWant, error) {
+func (s *bioStoreStub) RecentCreditsMissingBio(context.Context, time.Time, int) ([]catalog.PersonBioWant, error) {
 	wants := make([]catalog.PersonBioWant, 10)
 	for i := range wants {
 		wants[i] = catalog.PersonBioWant{Person: models.Person{ID: int64(i + 1), Bio: "An actor."}, Language: "pl"}
@@ -96,7 +96,7 @@ func (c *countingBioTranslator) TranslateBio(context.Context, string, string, st
 }
 
 // New titles must not send a failing AI provider a whole batch every tick.
-func TestRecentCastStopsWhenTranslationFails(t *testing.T) {
+func TestRecentCreditsStopWhenTranslationFails(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
 		want int
@@ -106,7 +106,7 @@ func TestRecentCastStopsWhenTranslationFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			translator := &countingBioTranslator{err: tc.err}
-			NewPersonBioService(t.Context(), &bioStoreStub{}, nil, translator).localizeRecentCast(t.Context())
+			NewPersonBioService(t.Context(), &bioStoreStub{}, nil, translator).localizeRecentCredits(t.Context())
 			if translator.calls != tc.want {
 				t.Fatalf("translated %d, want %d", translator.calls, tc.want)
 			}

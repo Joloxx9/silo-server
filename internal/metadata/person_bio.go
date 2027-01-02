@@ -36,9 +36,10 @@ const (
 	// ones its page shows first.
 	personBioWarmCast = 10
 
-	// Titles added within personBioRecent have their cast localized without a
-	// view, a batch at a time. The window is days, not minutes, because the
-	// English biography of a new person often arrives well after the title.
+	// Titles added within personBioRecent have everyone they credit localized
+	// without a view, a batch at a time. The window is days, not minutes,
+	// because the English biography of a new person often arrives well after
+	// the title.
 	personBioRecent         = 7 * 24 * time.Hour
 	personBioRecentInterval = 5 * time.Minute
 	personBioRecentBatch    = 40
@@ -58,7 +59,7 @@ type PersonBioStore interface {
 	ClaimBioLocalization(ctx context.Context, id int64, language, baseBio string, lease time.Duration) (bool, error)
 	FinishBioLocalization(ctx context.Context, id int64, language, baseBio, bio, source string, retryAfter time.Duration) error
 	PeopleMissingBio(ctx context.Context, ids []int64, language string) ([]models.Person, error)
-	RecentCastMissingBio(ctx context.Context, since time.Time, castPerTitle, limit int) ([]catalog.PersonBioWant, error)
+	RecentCreditsMissingBio(ctx context.Context, since time.Time, limit int) ([]catalog.PersonBioWant, error)
 }
 
 // PersonBioProvider finds a biography a metadata provider has in a language,
@@ -75,7 +76,8 @@ type PersonBioTranslator interface {
 
 // PersonBioService serves biographies in the viewer's language. It looks one
 // up when a viewer opens the person, and ahead of that for the leading cast of
-// a title a viewer opens or a library that translates its metadata gained.
+// a title a viewer opens and for everyone credited on a title that a library
+// that translates its metadata gained.
 type PersonBioService struct {
 	appCtx     context.Context //nolint:containedctx // localizations outlive the request that started them
 	store      PersonBioStore
@@ -193,10 +195,10 @@ func (s *PersonBioService) Warm(cast []int64, filter catalog.AccessFilter) {
 	}()
 }
 
-// RunRecentCast localizes the cast of newly added titles until ctx ends, in
-// libraries that translate metadata automatically. Every node may run it: a
-// person is claimed by one at a time.
-func (s *PersonBioService) RunRecentCast(ctx context.Context) {
+// RunRecentCredits localizes the people credited on newly added titles until ctx
+// ends, in libraries that translate metadata automatically. Every node may run
+// it: a person is claimed by one at a time.
+func (s *PersonBioService) RunRecentCredits(ctx context.Context) {
 	ticker := time.NewTicker(personBioRecentInterval)
 	defer ticker.Stop()
 	for {
@@ -204,16 +206,16 @@ func (s *PersonBioService) RunRecentCast(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.localizeRecentCast(ctx)
+			s.localizeRecentCredits(ctx)
 		}
 	}
 }
 
-func (s *PersonBioService) localizeRecentCast(ctx context.Context) {
-	wants, err := s.store.RecentCastMissingBio(ctx, time.Now().Add(-personBioRecent), personBioWarmCast, personBioRecentBatch)
+func (s *PersonBioService) localizeRecentCredits(ctx context.Context) {
+	wants, err := s.store.RecentCreditsMissingBio(ctx, time.Now().Add(-personBioRecent), personBioRecentBatch)
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.WarnContext(ctx, "person biography: recent cast read failed", "component", "metadata", "error", err)
+			slog.WarnContext(ctx, "person biography: recent credits read failed", "component", "metadata", "error", err)
 		}
 		return
 	}
@@ -235,7 +237,7 @@ func (s *PersonBioService) localizeRecentCast(ctx context.Context) {
 		stored++
 	}
 	if len(wants) > 0 {
-		slog.InfoContext(ctx, "person biography: recent cast localized", "component", "metadata", "due", len(wants), "stored", stored)
+		slog.InfoContext(ctx, "person biography: recent credits localized", "component", "metadata", "due", len(wants), "stored", stored)
 	}
 }
 
