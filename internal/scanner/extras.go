@@ -163,13 +163,14 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 	// a show's Extras/ is an episode (S00 a special), not an extra. A file
 	// marked only by its suffix also needs a season, from its name (S01E05,
 	// 1x05) or its season folder: the 03 in "Season 03 Recap-trailer.mp4"
-	// beside the season folders is a bare number, not an episode.
+	// beside the season folders is a bare number, not an episode, and so is
+	// the 01 in "Show S2 - 01-trailer.mp4".
 	if !librarykind.IsMovie(c.folderType) && keepsEpisodeToken(candidate, pathContext) {
 		if pathContext == nil {
 			pathContext = c.pathContext(path)
 		}
 		if pathContext.Type == seriesBaseType && pathContext.EpisodeNum > 0 &&
-			(candidate.SupplementalDir != "" || pathContext.SeasonKnown) {
+			(candidate.SupplementalDir != "" || pathContext.SeasonKnown && !pathContext.SeasonFromTitle) {
 			return extraCandidate{}, false
 		}
 	}
@@ -463,6 +464,20 @@ func (stats extrasScanStats) addTo(result *ScanResult) {
 	result.Unchanged += stats.Unchanged
 	result.Errors += stats.Errors
 	result.deferredExtras = append(result.deferredExtras, stats.Deferred...)
+}
+
+// processScopedExtras is processExtraFiles for a scan of part of a library.
+// That writes no file row for an unchanged extra or one without an owner.
+func (s *Scanner) processScopedExtras(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate, existingByPath map[string]*scanStateFile, sidecars SidecarListing) extrasScanStats {
+	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars, nil)
+	var known []*scanStateFile
+	for _, extra := range extras {
+		if existing := existingByPath[extra.Path]; existing != nil {
+			known = append(known, existing)
+		}
+	}
+	s.confirmLeftAlone(withScopedScan(ctx, false), folder.ID, known)
+	return stats
 }
 
 // RetryDeferredExtras gives files whose parent was unknown during the walk

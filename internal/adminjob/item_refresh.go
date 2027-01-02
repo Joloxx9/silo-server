@@ -741,7 +741,6 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// list-cache generation, so emitting it earlier lets a rail rebuild from
 	// pre-refresh titles/posters and serve them for the whole cache TTL.
 	e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
-	e.publish(cache.EventMetadataUpdated, refreshContentID)
 	announced = true
 	e.announceItemChanged(ctx, req, refreshContentID, movedContentIDs(moves, refreshContentID, req.RequestedSeriesID), scanResult, matched)
 
