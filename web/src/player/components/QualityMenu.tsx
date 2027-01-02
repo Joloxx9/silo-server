@@ -1,19 +1,19 @@
 import { useCallback, useRef, useState } from "react";
 import { Check, Settings } from "lucide-react";
-import { useT, type Translate } from "@/i18n";
-import { editionName } from "@/lib/editionName";
+import { useT } from "@/i18n";
 import {
   buildVersionStatusLabels,
   plainResolutionLabel,
   resolveActiveQualityOptionId,
 } from "../playback-info";
-import type { PlayerFileVersion, QualityOption } from "../types";
+import type { QualityOption } from "../types";
 import { formatPlaybackSpeed } from "../utils/playbackSpeed";
 import { PlaybackSpeedPicker } from "./PlaybackSpeedPicker";
 import { PlayerMenuSurface } from "./PlayerMenuSurface";
 
 export interface VersionInfo {
-  file: PlayerFileVersion;
+  fileId: number;
+  label: string;
   isCurrentSource: boolean;
   isRequestedSource: boolean;
 }
@@ -32,20 +32,6 @@ interface QualityMenuProps {
   /** Omitted while something else owns the rate (a Watch Party room). */
   playbackSpeed?: number;
   onPlaybackSpeedChange?: (rate: number) => void;
-}
-
-function sourceFileLabel(t: Translate, file: PlayerFileVersion, hasEditions: boolean) {
-  const quality = `${file.resolution} ${file.codec_video.toUpperCase()}${file.hdr ? " HDR" : ""}`;
-  let label = quality;
-  if (hasEditions) {
-    const edition =
-      editionName(file.edition_raw, file.edition_key) || t("web.detail.versions.standardEdition");
-    label = t("web.issues.version.editionQuality", { edition, quality });
-  }
-  const part = file.presentation_part_index;
-  return (file.presentation_part_total ?? 0) > 1 && part != null
-    ? t("web.issues.version.part", { label, part })
-    : label;
 }
 
 export function QualityMenu({
@@ -74,8 +60,6 @@ export function QualityMenu({
   );
 
   const showVersions = !versionLocked && versions && versions.length > 1 && onSwitchVersion;
-  const hasEditions =
-    open && !!versions?.some(({ file }) => file.edition_raw?.trim() || file.edition_key?.trim());
   const showQuality = options.length > 1;
   const showSpeed = onPlaybackSpeedChange !== undefined;
   if (!showVersions && !showQuality && !showSpeed) return null;
@@ -167,25 +151,23 @@ export function QualityMenu({
                 <div className="hud-panel-section">{t("web.player.quality.sourceFile")}</div>
                 {versions.map((v) => {
                   const statusLabels = buildVersionStatusLabels(v);
-                  const file = v.file;
-                  const label = sourceFileLabel(t, file, hasEditions);
                   return (
                     <button
-                      key={file.file_id}
+                      key={v.fileId}
                       role="menuitem"
                       type="button"
                       aria-current={v.isCurrentSource ? "true" : undefined}
                       className="hud-item"
                       onClick={() => {
-                        onSwitchVersion(file.file_id);
+                        onSwitchVersion(v.fileId);
                         setOpen(false);
                       }}
                     >
                       <span aria-hidden="true" className="hud-check">
                         {v.isCurrentSource ? <Check /> : null}
                       </span>
-                      <span className="min-w-0 flex-1 wrap-anywhere" title={label}>
-                        {label}
+                      <span className="min-w-0 flex-1 truncate" title={v.label}>
+                        {v.label}
                       </span>
                       {statusLabels.length > 0 && (
                         <span className="flex shrink-0 gap-1">
