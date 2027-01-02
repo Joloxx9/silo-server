@@ -211,7 +211,7 @@ func (r *ArtifactRepository) Heartbeat(ctx context.Context, id, owner string, le
 	}
 	// A job no in-flight download has needed for abandonedPreparationGrace
 	// loses its lease here, so its worker stops without waiting for the
-	// preparation run to retire it.
+	// preparation run, which on a busy replica waits for this very encode.
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE download_artifacts a SET lease_expires_at = now() + make_interval(secs => $3)
 		 WHERE a.id = $1 AND a.lease_owner = $2 AND a.status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
@@ -375,7 +375,7 @@ type reclaimedArtifact struct {
 }
 
 // ReclaimExpiredLeases resets running rows whose lease has expired: back to
-// queued, or to failed when attempts are exhausted. This is the recovery sweep
+// queued, or to failed when attempts are exhausted. This is the startup sweep
 // that guarantees no crash can strand a job in `running` forever.
 func (r *ArtifactRepository) ReclaimExpiredLeases(ctx context.Context) ([]reclaimedArtifact, error) {
 	rows, err := r.pool.Query(ctx,
@@ -547,18 +547,16 @@ const requeueArtifactAssignment = `status = CASE
 // It expires the row when no in-flight download needs it, so lost output is
 // never rebuilt for nobody. Otherwise it requeues the artifact and returns its
 // in-flight downloads to preparing in the same transaction, so the caller can
-// publish them. The result is artifactUnchanged when the row is no longer ready,
-// or was prepared again since a was read.
-func (r *ArtifactRepository) RecoverMissing(ctx context.Context, a *Artifact, grace time.Duration) (linked []*Download, result artifactRecovery, err error) {
+// publish them. The result is artifactUnchanged when the row is no longer ready.
+func (r *ArtifactRepository) RecoverMissing(ctx context.Context, id string, grace time.Duration) (linked []*Download, result artifactRecovery, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, artifactUnchanged, fmt.Errorf("beginning missing artifact recovery: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	tag, err := tx.Exec(ctx,
-		`UPDATE download_artifacts a SET `+expireArtifactAssignment+`
-		 WHERE a.id = $1 AND a.completed_at IS NOT DISTINCT FROM $3 AND `+unusedReadyArtifactPredicate,
-		a.ID, grace.Seconds(), a.CompletedAt,
+		`UPDATE download_artifacts a SET `+expireArtifactAssignment+` WHERE a.id = $1 AND `+unusedReadyArtifactPredicate,
+		id, grace.Seconds(),
 	)
 	if err != nil {
 		return nil, artifactUnchanged, fmt.Errorf("retiring unused artifact: %w", err)
@@ -575,9 +573,8 @@ func (r *ArtifactRepository) RecoverMissing(ctx context.Context, a *Artifact, gr
 			              END,
 			     attempts = 0, error_message = '', next_retry_at = NULL,
 			     lease_owner = NULL, lease_expires_at = NULL, completed_at = NULL
-			 WHERE id = $1 AND completed_at IS NOT DISTINCT FROM $2
-			   AND status IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready')`,
-			a.ID, a.CompletedAt,
+			 WHERE id = $1 AND status IN ('ready', 'tone_map_ready', 'audio_v2_ready', 'tracks_v1_ready')`,
+			id,
 		)
 		if err != nil {
 			return nil, artifactUnchanged, fmt.Errorf("requeuing missing artifact: %w", err)
@@ -585,7 +582,7 @@ func (r *ArtifactRepository) RecoverMissing(ctx context.Context, a *Artifact, gr
 		if tag.RowsAffected() == 0 {
 			return nil, artifactUnchanged, nil
 		}
-		if linked, err = resetLinkedDownloadsForRequeue(ctx, tx, a.ID); err != nil {
+		if linked, err = resetLinkedDownloadsForRequeue(ctx, tx, id); err != nil {
 			return nil, artifactUnchanged, err
 		}
 		result = artifactRequeued
