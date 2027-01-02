@@ -53,9 +53,7 @@ const (
 // environment. API servers (integrated and api mode) read it; proxies and
 // transcode nodes do not. A key belongs here only when setting it needs
 // nothing an admin save does beyond normalization, the cross-field checks,
-// and the guards CheckEnvironmentSettings runs. SILO_TRANSCODE_DIR is the
-// exception: an overlap an admin save refuses must not stop a server that
-// already runs with it.
+// and the guards CheckEnvironmentSettings runs.
 //
 //nolint:goconst // The table spells each key out so it reads as the contract it is.
 var envSettingVars = []EnvSettingVar{

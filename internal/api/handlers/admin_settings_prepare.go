@@ -62,9 +62,6 @@ func (h *AdminHandler) prepareAdminSettings(ctx context.Context, values map[stri
 		}
 		normalized[key] = value
 	}
-	if err := h.checkTranscodeDirSave(ctx, normalized, "values."+transcodeDirKey); err != nil {
-		return preparedAdminSettings{}, err
-	}
 	checkedRedis, err := h.checkRedisSave(ctx, normalized)
 	if err != nil {
 		return preparedAdminSettings{}, err

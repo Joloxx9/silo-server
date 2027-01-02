@@ -24,7 +24,8 @@ export const DEFAULT_FFMPEG_PATH = "/opt/silo-ffmpeg/bin/ffmpeg";
 
 /**
  * Directory prepared downloads land in when `download.artifact_dir` is blank.
- * It is a *sibling* of the transcode directory, not a child.
+ * It is a *sibling* of the transcode directory, never a child: the transcode
+ * sweep deletes every non-active subdirectory of its own root.
  */
 const DOWNLOAD_ARTIFACT_DIR_NAME = "silo-download-artifacts";
 
