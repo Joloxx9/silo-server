@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"os"
 	"strconv"
 	"time"
 
@@ -21,6 +22,7 @@ func newSubtitleSyncService(
 	settings serversettings.SettingsStore,
 	notifier *playback.SubtitleReadyNotifier,
 ) *subsync.Service {
+	node, _ := os.Hostname()
 	d := subsync.Deps{
 		AppContext: deps.AppContext,
 		WorkQueues: deps.WorkQueues,
@@ -32,7 +34,7 @@ func newSubtitleSyncService(
 		Artifacts:  mediaartifact.NewStore(deps.DB),
 		Settings:   settings,
 		FFmpegPath: func() string { return deps.CurrentConfig().Playback.FFmpegPath },
-		Node:       mediaartifact.Recorder(),
+		Node:       node,
 	}
 	if deps.TranscodePool != nil {
 		d.Nodes = deps.TranscodePool
