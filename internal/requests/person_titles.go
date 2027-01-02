@@ -82,8 +82,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	if !ok {
 		return page, errors.New("requests: tmdb client cannot list person credits")
 	}
-	// Any viewer can open this list, so it must not edit the library's IDs.
-	ctx = withoutPresenceBackfill(withPolicyCache(ctx))
+	ctx = withPolicyCache(ctx)
 	if err := s.EnsurePersonMissingTitlesAllowed(ctx, viewer); err != nil {
 		return page, err
 	}
