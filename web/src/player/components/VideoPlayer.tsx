@@ -107,11 +107,7 @@ import {
 } from "../utils/pendingSeek";
 import { resolveVersionAudioLanguage } from "../utils/effectiveAudioLanguage";
 import { StartupGuard } from "../utils/startupGuard";
-import {
-  isSafariBrowserV3,
-  resolveHLSEngineV3,
-  transcodeStreamController,
-} from "../utils/hlsEngine";
+import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
 import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";

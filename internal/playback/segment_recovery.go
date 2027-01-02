@@ -111,8 +111,8 @@ func OpenSegmentWithRecovery(
 
 	// Past the media's end (FFmpeg finished there, perhaps during the wait)
 	// the segment never comes: end the stream, never restart.
-	if end := session.pastEndOfStream(segNum); end != nil {
-		return nil, end
+	if session.pastEndOfStream(segNum) {
+		return nil, pastEndOfStreamError(segNum)
 	}
 
 	// If the segment is still missing (timed out, or outside the active encode
@@ -151,13 +151,11 @@ func OpenSegmentWithRecovery(
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
 	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
-	if errors.Is(err, ErrSegmentNotFound) {
+	if errors.Is(err, ErrSegmentNotFound) && session.pastEndOfStream(segNum) {
 		// The restart started past the media's end, read nothing and
 		// finished: a seek into the playlist's tail before any FFmpeg of the
 		// session had reached the end.
-		if end := session.pastEndOfStream(segNum); end != nil {
-			return nil, end
-		}
+		return nil, pastEndOfStreamError(segNum)
 	}
 	if err == nil && opts.CopyLookaheadTimeout > 0 && session.IsCopyVideo() {
 		// Copy-mode seeks can resume as soon as the target segment exists, but

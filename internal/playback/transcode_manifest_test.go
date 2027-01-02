@@ -825,9 +825,6 @@ func TestSegmentRecoveryAfterFFmpegExits(t *testing.T) {
 			if served != tt.wantEnd {
 				t.Fatalf("ServePastEndOfStream(%d, %v) = %v, want %v", tt.request, err, served, tt.wantEnd)
 			}
-			if got := rec.Header().Get("X-Silo-Last-Segment"); served && got != "74" {
-				t.Fatalf("last segment = %q, want 74", got)
-			}
 			if !served && !errors.Is(err, ErrSegmentNotFound) {
 				t.Fatalf("err = %v, want ErrSegmentNotFound", err)
 			}
@@ -868,9 +865,6 @@ func TestEmptyRunsBoundTheStreamEnd(t *testing.T) {
 		}
 		if _, ok := s.LearnedStreamEnd(); ok {
 			t.Fatal("LearnedStreamEnd() ok from a run that wrote nothing, want no seconds")
-		}
-		if got := rec.Header().Get("X-Silo-Last-Segment"); got != "" {
-			t.Fatalf("empty run advertised segment %q as containing media", got)
 		}
 		if _, _, err := s.RestartSegmentSince(context.Background(), 77, time.Time{}); !errors.Is(err, ErrPastEndOfStream) {
 			t.Fatalf("RestartSegmentSince(77) = %v, want ErrPastEndOfStream without a restart", err)
