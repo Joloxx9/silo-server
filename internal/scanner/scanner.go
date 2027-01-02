@@ -4106,7 +4106,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
-				s.confirmLeftAlone(ctx, folder.ID, []*scanStateFile{existing})
+				s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
 				return actionUnchanged, updateReasons, nil
 			}
 		}
