@@ -28,10 +28,6 @@ func (r *recordingVideoRepo) ReplaceByContentID(context.Context, string, []model
 	return nil
 }
 
-func (r *recordingVideoRepo) ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, _, _ []string) error {
-	return r.ReplaceByContentID(ctx, contentID, videos)
-}
-
 func TestPersistEnrichmentIsNotARefresh(t *testing.T) {
 	const contentID = "movie:tmdb:42"
 	h := newTestHarness()
